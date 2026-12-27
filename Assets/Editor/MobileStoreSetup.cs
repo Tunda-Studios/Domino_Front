@@ -176,3 +176,24 @@ public sealed class MobileEndpointBuildCheck : IPreprocessBuildWithReport
         }
     }
 }
+
+public sealed class DominoCIBuildPreprocessor : IPreprocessBuildWithReport
+{
+    public int callbackOrder => -100;
+
+    public void OnPreprocessBuild(BuildReport report)
+    {
+        var args = Environment.GetCommandLineArgs();
+        if (!args.Contains("-dominoCiBuild")) return;
+
+        MobileStoreSetup.ConfigureMobileStoreSettings();
+
+        int idx = Array.IndexOf(args, "-dominoBuildNumber");
+        if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int buildNumber) && buildNumber > 0)
+        {
+            PlayerSettings.Android.bundleVersionCode = buildNumber;
+            PlayerSettings.iOS.buildNumber = buildNumber.ToString();
+            Debug.Log("[Dominos CI] Applied bundleVersionCode / iOS buildNumber = " + buildNumber);
+        }
+    }
+}

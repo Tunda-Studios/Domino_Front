@@ -1,0 +1,52 @@
+name: Deploy Unity mobile builds
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platforms to build
+        type: choice
+        options: [both, android, ios]
+        default: both
+        required: true
+      submit_to_play:
+        description: Upload Android build to Google Play
+        type: boolean
+        default: false
+      track:
+        description: Google Play track
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      release_status:
+        description: Google Play release status
+        type: choice
+        options: [draft, completed]
+        default: draft
+      submit_to_app_store:
+        description: Upload iOS build to TestFlight / App Store Connect
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android'
+    uses: ./.github/workflows/android-production.yml
+    secrets: inherit
+    with:
+      submit_to_play: ${{ github.event_name == 'push' || inputs.submit_to_play }}
+      track: ${{ inputs.track || 'internal' }}
+      release_status: ${{ inputs.release_status || 'draft' }}
+
+  ios:
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'ios'
+    uses: ./.github/workflows/ios-production.yml
+    secrets: inherit
+    with:
+      submit_to_app_store: ${{ github.event_name == 'push' || inputs.submit_to_app_store }}
