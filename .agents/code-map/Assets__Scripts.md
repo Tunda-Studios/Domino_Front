@@ -1,7 +1,7 @@
 # Assets/Scripts
 
 - `DominoGameController.cs` opens the table. `LocalDominoTable.cs` handles rooms, hand selection, board rendering and server updates.
-- `DominoSession.cs` handles HTTP, WebSocket notifications and reconnection. `CutthroatMatch.cs` maps seats and evaluates playable tiles.
+- `DominoSession.cs` uses ApiClient for HTTP and WebSocket connections. Assets/Resources/ApiEndpoints.json supplies loopback for Editor and desktop development or -dominoPort launches. ApiClient.SessionUrl validates session origins and ApiClient.SocketUri derives WSS for HTTPS. Android and iOS players always use production HTTPS/WSS. MobileStoreSetup validates the production origin and transport policy before mobile builds. `CutthroatMatch.cs` maps seats and evaluates playable tiles.
 - `DominoArt.cs` provides tile faces and cached theme backs. Opponent racks use only public counts and theme IDs. `DominoMerchantShop.cs` and `DominoFinishers.cs` handle previews and purchases. `DominoImpact.cs` renders effects. `RubyStore.cs` connects to mobile stores.
 - When present, `DominoAccount.cs` and `DominoHome.cs` extend the same table component with sign-in, recovery and daily claims.
 - `DominoRecap.cs` displays missed plays and highlights forced skips. `DominoSession.MarkSeen` acknowledges the displayed snapshot.

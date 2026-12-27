@@ -8,7 +8,6 @@ using UnityEngine;
 public class WebSocketClient : MonoBehaviour
 {
     public event System.Action<DominoGame> OnGameReceived;
-    private string serverUrl = "ws://localhost:3001";
     
     private WebSocket ws;
 
@@ -17,7 +16,9 @@ public class WebSocketClient : MonoBehaviour
     {
         
 
-        ws = new WebSocket(serverUrl);
+        var uri = ApiClient.SocketUri(ApiClient.ActiveUrl);
+        if (ApiClient.LocalPort is int port && uri.Uri.IsLoopback) uri.Port = port;
+        ws = new WebSocket(uri.ToString());
         Debug.Log(ws);
         ws.OnOpen += () => Debug.Log("WS connected");
         ws.OnError += (e) => Debug.LogError("WS error: " + e);

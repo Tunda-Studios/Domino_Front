@@ -66,6 +66,7 @@ sysinfo.txt
 !Assets/Prefab.meta
 !Assets/Prefab/**/*.meta
 !Assets/DominoPool.cs.meta
+!Assets/Resources/ApiEndpoints.json.meta
 !ProjectSettings/EditorBuildSettings.asset
 
 # =============== Ignore platform-specific ===============

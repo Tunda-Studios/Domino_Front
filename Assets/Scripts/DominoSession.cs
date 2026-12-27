@@ -100,14 +100,14 @@ public sealed class DominoSession : IDisposable
 
     public DominoSession(string url, Action<JObject> receive, Action<string> failed)
     {
-        string original=url.TrimEnd('/').Replace("://localhost:","://127.0.0.1:");
-        if (int.TryParse(Option("-dominoPort"),out int port) && new Uri(url).IsLoopback)
-            url=new UriBuilder(url){Port=port}.Uri.ToString();
-        endpoint = url.TrimEnd('/').Replace("://localhost:","://127.0.0.1:");
+        string original=ApiClient.SessionUrl(url).Replace("://localhost:","://127.0.0.1:");
+        endpoint = ApiClient.LocalPort is int port && new Uri(original).IsLoopback
+            ? new UriBuilder(original){Port=port}.Uri.ToString().TrimEnd('/')
+            : original;
         this.receive = receive;
         this.failed = failed;
         // Keep local guest progress when the development service changes ports.
-        key = "Cutthroat."+(original=="http://127.0.0.1:3022" ? "http://127.0.0.1:3001" : original);
+        key = "Cutthroat."+original;
         if (Option("-dominoProfile")!="") key+="."+Option("-dominoProfile");
         user = PlayerPrefs.GetString(key+".player","");
         if (string.IsNullOrEmpty(user))
@@ -239,8 +239,7 @@ public sealed class DominoSession : IDisposable
 
     async void Connect()
     {
-        var uri = new UriBuilder(endpoint);
-        uri.Scheme = uri.Scheme=="https" ? "wss" : "ws";
+        var uri = ApiClient.SocketUri(endpoint);
         uri.Query = "gameId="+Id+"&userId="+Uri.EscapeDataString(user);
         var current = socket = new WebSocket(uri.ToString(),SignedIn ?
             new System.Collections.Generic.Dictionary<string,string>{{"Authorization","Bearer "+authToken}} : null);

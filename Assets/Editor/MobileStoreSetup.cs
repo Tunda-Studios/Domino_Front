@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEditor.Callbacks;
 using UnityEngine;
 #if UNITY_IOS
@@ -136,9 +138,8 @@ public static class MobileStoreSetup
             issues.Add("Android app icons are not assigned. Run Tools -> Dominos -> Configure Mobile Store Settings.");
         if (!hasDefaultIcon && !HasAssignedIcons(NamedBuildTarget.iOS, IconKind.Application))
             issues.Add("iOS app icons (including 1024x1024 App Store icon) are not assigned. Run Tools -> Dominos -> Configure Mobile Store Settings.");
-        var api = Object.FindAnyObjectByType<ApiClient>();
-        if (api != null && !api.BaseUrl.StartsWith("https://"))
-            issues.Add("DominoTableScene ApiClient.baseUrl is '" + api.BaseUrl + "' — change to your public https:// server before building for mobile.");
+        try { _ = ApiClient.ProductionUrl; }
+        catch (Exception error) { issues.Add("Production API configuration: " + error.Message); }
 
         if (issues.Count == 0)
             Debug.Log("[Dominos Store Readiness] PASS: All automated mobile store checks passed!");
@@ -158,4 +159,20 @@ public static class MobileStoreSetup
         plist.WriteToFile(plistPath);
     }
 #endif
+}
+
+public sealed class MobileEndpointBuildCheck : IPreprocessBuildWithReport
+{
+    public int callbackOrder => -110;
+
+    public void OnPreprocessBuild(BuildReport report)
+    {
+        if (report.summary.platform == BuildTarget.Android || report.summary.platform == BuildTarget.iOS)
+        {
+            try { _ = ApiClient.ProductionUrl; }
+            catch (Exception error) { throw new BuildFailedException("Production API configuration: " + error.Message); }
+            if (PlayerSettings.insecureHttpOption != InsecureHttpOption.NotAllowed)
+                throw new BuildFailedException("Mobile builds require insecure HTTP to be disabled.");
+        }
+    }
 }
