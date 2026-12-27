@@ -77,6 +77,7 @@ public static class MobileStoreSetup
         EnsureBuildScenes();
         PlayerSettings.companyName = "Tunda Studios";
         PlayerSettings.productName = "Dominos Cut-Throat";
+        PlayerSettings.applicationIdentifier = DefaultBundleId;
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, DefaultBundleId);
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, DefaultBundleId);
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, DefaultBundleId);
@@ -169,6 +170,19 @@ public sealed class MobileEndpointBuildCheck : IPreprocessBuildWithReport
     {
         if (report.summary.platform == BuildTarget.Android || report.summary.platform == BuildTarget.iOS)
         {
+            if (report.summary.platform == BuildTarget.Android)
+            {
+                string androidId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+                if (androidId != MobileStoreSetup.DefaultBundleId)
+                    throw new BuildFailedException($"Android Application Identifier mismatch: expected '{MobileStoreSetup.DefaultBundleId}', got '{androidId}'.");
+            }
+            else if (report.summary.platform == BuildTarget.iOS)
+            {
+                string iosId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.iOS);
+                if (iosId != MobileStoreSetup.DefaultBundleId)
+                    throw new BuildFailedException($"iOS Bundle Identifier mismatch: expected '{MobileStoreSetup.DefaultBundleId}', got '{iosId}'.");
+            }
+
             try { _ = ApiClient.ProductionUrl; }
             catch (Exception error) { throw new BuildFailedException("Production API configuration: " + error.Message); }
             if (PlayerSettings.insecureHttpOption != InsecureHttpOption.NotAllowed)
@@ -179,7 +193,7 @@ public sealed class MobileEndpointBuildCheck : IPreprocessBuildWithReport
 
 public sealed class DominoCIBuildPreprocessor : IPreprocessBuildWithReport
 {
-    public int callbackOrder => -100;
+    public int callbackOrder => -200;
 
     public void OnPreprocessBuild(BuildReport report)
     {
