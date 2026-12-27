@@ -81,3 +81,6 @@ Thumbs.db
 
 .vsconfig
 !Assets/Scripts/DominoSpriteDatabase.asset
+
+# Local environment settings
+/.env
