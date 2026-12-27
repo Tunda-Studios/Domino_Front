@@ -1,0 +1,174 @@
+name: Android Production Build and Submit
+
+on:
+  workflow_call:
+    inputs:
+      backend_url:
+        type: string
+        required: true
+      submit_to_play:
+        type: boolean
+        required: true
+      track:
+        type: string
+        required: true
+      release_status:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      submit_to_play:
+        description: Upload the finished build to Google Play
+        required: true
+        default: true
+        type: boolean
+      track:
+        description: Google Play track
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      release_status:
+        description: Google Play release status (use draft until first release is published)
+        required: true
+        default: draft
+        type: choice
+        options:
+          - draft
+          - completed
+      backend_url:
+        description: Optional HTTPS override (defaults to BACKEND_URL or the production server)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-production
+  cancel-in-progress: true
+
+env:
+  BACKEND_URL: ${{ inputs.backend_url || vars.BACKEND_URL || 'https://dominos-fsejhubxc4dpawdr.westus3-01.azurewebsites.net' }}
+  ANDROID_PACKAGE_NAME: com.tundastudios.dominoscutthroat
+
+jobs:
+  build-and-submit:
+    name: Build Android AAB and submit to Google Play
+    runs-on: ubuntu-latest
+
+    steps:
+      # Manual and combined workflows have independent run counters.
+      - name: Generate store build number (seconds since 2025-01-01 UTC)
+        id: version
+        run: echo "number=$(( $(date +%s) - 1735689600 ))" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify required secrets and inputs
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
+            echo "Missing Unity license: set UNITY_LICENSE (personal .ulf) or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD."
+            exit 1
+          fi
+
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASS" ] || [ -z "$ANDROID_KEYALIAS_NAME" ] || [ -z "$ANDROID_KEYALIAS_PASS" ]; then
+            echo "Missing Android release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME, ANDROID_KEYALIAS_PASS)."
+            exit 1
+          fi
+
+          if [[ "$BACKEND_URL" != https://* ]]; then
+            echo "backend_url must start with https://"
+            exit 1
+          fi
+
+          if [ "${{ inputs.submit_to_play }}" = "true" ]; then
+            if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
+              echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON repository secret is missing."
+              exit 1
+            fi
+            python3 -c 'import json, os; json.loads(os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"])' || {
+              echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must be valid JSON."
+              exit 1
+            }
+          fi
+
+      - name: Configure production backend URL in DominoTableScene
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          scene = pathlib.Path("Assets/Scenes/DominoTableScene.unity")
+          url = os.environ["BACKEND_URL"].rstrip("/")
+          text = scene.read_text(encoding="utf-8")
+          updated, count = re.subn(r"(?m)^(\s*baseUrl:\s*).*$", rf"\g<1>{url}", text)
+          if count == 0:
+              raise SystemExit("Could not find ApiClient baseUrl in DominoTableScene.unity")
+          scene.write_text(updated, encoding="utf-8")
+          print(f"Updated {count} baseUrl field(s) to {url}")
+          PY
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+            Library-
+
+      - name: Build signed Android App Bundle (.aab)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          # The HTTPS endpoint is injected into the checked-out scene before building.
+          allowDirtyBuild: true
+          unityVersion: auto
+          targetPlatform: Android
+          buildName: DominosCutThroat
+          androidExportType: androidAppBundle
+          androidVersionCode: ${{ steps.version.outputs.number }}
+          androidKeystoreName: user.keystore
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          customParameters: -dominoCiBuild -dominoBuildNumber ${{ steps.version.outputs.number }}
+
+      - name: Upload AAB build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dominos-android-aab-${{ steps.version.outputs.number }}
+          path: build/Android/*.aab
+          if-no-files-found: error
+
+      - name: Upload to Google Play
+        if: ${{ inputs.submit_to_play }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.ANDROID_PACKAGE_NAME }}
+          releaseFiles: build/Android/*.aab
+          tracks: ${{ inputs.track }}
+          status: ${{ inputs.release_status }}
+          releaseName: Dominos Cut-Throat ${{ steps.version.outputs.number }}

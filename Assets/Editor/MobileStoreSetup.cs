@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEditor.Callbacks;
 using UnityEngine;
 #if UNITY_IOS
@@ -136,7 +138,7 @@ public static class MobileStoreSetup
             issues.Add("Android app icons are not assigned. Run Tools -> Dominos -> Configure Mobile Store Settings.");
         if (!hasDefaultIcon && !HasAssignedIcons(NamedBuildTarget.iOS, IconKind.Application))
             issues.Add("iOS app icons (including 1024x1024 App Store icon) are not assigned. Run Tools -> Dominos -> Configure Mobile Store Settings.");
-        var api = Object.FindAnyObjectByType<ApiClient>();
+        var api = UnityEngine.Object.FindAnyObjectByType<ApiClient>();
         if (api != null && !api.BaseUrl.StartsWith("https://"))
             issues.Add("DominoTableScene ApiClient.baseUrl is '" + api.BaseUrl + "' — change to your public https:// server before building for mobile.");
 
@@ -158,4 +160,25 @@ public static class MobileStoreSetup
         plist.WriteToFile(plistPath);
     }
 #endif
+}
+
+public sealed class DominoCIBuildPreprocessor : IPreprocessBuildWithReport
+{
+    public int callbackOrder => -100;
+
+    public void OnPreprocessBuild(BuildReport report)
+    {
+        var args = Environment.GetCommandLineArgs();
+        if (!args.Contains("-dominoCiBuild")) return;
+
+        MobileStoreSetup.ConfigureMobileStoreSettings();
+
+        int idx = Array.IndexOf(args, "-dominoBuildNumber");
+        if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out int buildNumber) && buildNumber > 0)
+        {
+            PlayerSettings.Android.bundleVersionCode = buildNumber;
+            PlayerSettings.iOS.buildNumber = buildNumber.ToString();
+            Debug.Log("[Dominos CI] Applied bundleVersionCode / iOS buildNumber = " + buildNumber);
+        }
+    }
 }
