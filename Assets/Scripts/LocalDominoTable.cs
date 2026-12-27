@@ -111,6 +111,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
     void Resume()
     {
+        if (rubyShop) { rubyShop=false; notice=null; Draw(); return; }
         if (previewTheme>=0) { previewTheme=-1; confirm=-1; notice=null; Draw(); return; }
         if(loading)return;
         if(Session==null){ PlayerPrefs.SetString(ThemeKey,string.Concat(themes)); PlayerPrefs.Save(); }
@@ -404,7 +405,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         error=null;
         selected=null;
         recent="";
-        home=rooms=multiplayer=waiting=expired=false;
+        home=rooms=multiplayer=waiting=expired=showroom=rubyShop=false;
         LoadBotNames();
         for (int i=0;i<3;i++) Names[i+1]=botNames[i];
         Game=new CutthroatMatch(targetWins: ruleTargetWins);
@@ -444,6 +445,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(dailyPopup && Input.GetKeyDown(KeyCode.Escape)){DismissDaily();return;}
         if(profileOpen && Input.GetKeyDown(KeyCode.Escape)){CloseProfile();return;}
         if(gameSettings && Input.GetKeyDown(KeyCode.Escape)){CloseGameSettings();return;}
+        if(rubyShop && Input.GetKeyDown(KeyCode.Escape)){rubyShop=false;notice=null;Draw();return;}
         TickChat();
 #if UNITY_STANDALONE && !UNITY_EDITOR
         if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0) { confirm=-1;notice=null;Draw(); } else if (showroom) { if(!finishing) {showroom=false;confirm=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }

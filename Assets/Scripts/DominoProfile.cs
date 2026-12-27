@@ -111,7 +111,7 @@ public sealed partial class LocalDominoTable
             Session.Dispose();
             Game=null;roomId=null;selected=null;roomHint=null;
             walletVersion++;walletReady=loading=false;sets=effects=null;
-            expired=waiting=rooms=multiplayer=showroom=false;
+            expired=waiting=rooms=multiplayer=showroom=rubyShop=false;
             confirm=editing=previewTheme=-1;
             coins=rubies=equipped=0;
             for(int i=0;i<4;i++)themes[i]=i;

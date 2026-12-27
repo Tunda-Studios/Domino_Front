@@ -40,7 +40,8 @@ public sealed partial class LocalDominoTable
         Box("Display",0,0,906,722,Dark);
         Box("Shelf edge",0,238,840,3,Brass);
 
-        if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
+        if (rubyShop) Label("Ruby packs",-232,298,390,42,Paper,true);
+        else if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
         else
         {
             Tab("Tile sets",-322,!showroom);
@@ -48,7 +49,8 @@ public sealed partial class LocalDominoTable
         }
         Balance(false,103,coins);
         Balance(true,311,rubies);
-        if (confirm>=0) PurchaseReview();
+        if (rubyShop) RubyShop();
+        else if (confirm>=0) PurchaseReview();
         else if (showroom) ShowFx();
         else ThemeMenu();
     }
@@ -88,6 +90,7 @@ public sealed partial class LocalDominoTable
                 PlayerPrefs.Save();
             }
             showroom=!showroom;
+            rubyShop=false;
             editing=showroom ? -1 : 0;
             previewTheme=confirm=-1;
             notice=null;
@@ -142,14 +145,104 @@ public sealed partial class LocalDominoTable
                 if (loading || !walletReady || Session==null) return;
                 Wallet(theme ? "buyTheme" : "buy",id);
             });
-        else if (premium && store?.Price!=null)
-            ActionButton(store.Price,150,-289,BuyRubies);
+        else if (premium)
+            ActionButton("Buy Rubies",150,-289,BuyRubies);
         else
             ActionButton(home?"Home":"To table",150,-289,()=>{
                 confirm=previewTheme=-1;
-                showroom=false;
+                showroom=rubyShop=false;
                 notice=null;
                 Resume();
             });
+    }
+
+    static string RubyPackTag(string id,int amount)
+    {
+        if (id=="domino_rubies_2200" || amount>=2200) return "Best value";
+        if (id=="domino_rubies_800" || amount>=800) return "+33% bonus";
+        if (id=="domino_rubies_350" || amount>=350) return "+16% bonus";
+        if (id=="domino_rubies_150" || amount>=150) return "Popular";
+        return null;
+    }
+
+    static string RubyFallbackPrice(string id,int amount)
+    {
+        if (id=="domino_rubies_30" || amount<=30) return "$0.99";
+        if (id=="domino_rubies_60" || amount<=60) return "$1.99";
+        if (id=="domino_rubies_150" || amount<=150) return "$4.99";
+        if (id=="domino_rubies_350" || amount<=350) return "$9.99";
+        if (id=="domino_rubies_800" || amount<=800) return "$19.99";
+        return "$49.99";
+    }
+
+    void RubyShop()
+    {
+        (string id, int amount)[] packs=rubyPacks!=null && rubyPacks.Length>0 ? rubyPacks : new (string id, int amount)[]{("domino_rubies_60",60)};
+        int count=packs.Length;
+        bool grid=count>4;
+        Label("Choose a Ruby pack",0,grid ? 214 : 200,820,grid ? 22 : 28,Paper,true);
+        int cols=grid ? (count+1)/2 : count;
+        float stepX=grid ? Mathf.Min(282f,846f/cols) : Mathf.Min(208f,836f/Mathf.Max(1,count));
+        float cardW=grid ? Mathf.Min(264f,stepX-18f) : Mathf.Min(194f,stepX-14f);
+        float cardH=grid ? 182f : 324f;
+        for (int i=0;i<count;i++)
+        {
+            var pack=packs[i];
+            int row=grid ? i/cols : 0;
+            int col=grid ? i%cols : i;
+            int inRow=grid ? (row==0 ? cols : count-cols) : count;
+            float x=(col-(inRow-1)*.5f)*stepX;
+            float cy=grid ? (row==0 ? 95f : -103f) : 12f;
+            string tag=RubyPackTag(pack.id,pack.amount);
+            if (tag=="Best value" || tag=="Popular")
+                Box("Pack frame "+i,x,cy,cardW+6,cardH+6,tag=="Best value" ? Gold : Brass);
+            Box("Pack "+i,x,cy,cardW,cardH,Velvet);
+            if (tag!=null)
+            {
+                Color badgeBg=tag=="Best value" ? Gold : tag=="Popular" ? Mint : Brass;
+                Box("Pack tag "+i,x,cy+(grid ? 68 : 136),cardW-24,grid ? 28 : 32,badgeBg);
+                Label(tag,x,cy+(grid ? 68 : 136),cardW-28,grid ? 16 : 17,Dark,true);
+            }
+            float gemX=grid ? x-cardW*.25f : x;
+            float gemY=cy+(grid ? 16 : 72);
+            float gemSize=grid ? 28 : 38;
+            var gem=Box("Pack gem "+i,gemX,gemY,gemSize,gemSize,new Color32(236,38,92,255));
+            gem.sprite=null;
+            gem.rectTransform.localRotation=Quaternion.Euler(0,0,45);
+            var glint=Box("Pack facet "+i,gemX,gemY+(grid ? 6 : 8),gemSize*.47f,gemSize*.47f,new Color32(255,162,174,255));
+            glint.sprite=null;
+            glint.rectTransform.localRotation=gem.rectTransform.localRotation;
+            if (grid)
+            {
+                var qty=Label(pack.amount.ToString(),x+22,cy+28,cardW-104,34,Paper,true);
+                qty.enableAutoSizing=true;
+                qty.fontSizeMin=20;
+                Label("Rubies",x+22,cy-4,cardW-104,18,Mint,true);
+            }
+            else
+            {
+                var qty=Label(pack.amount.ToString(),x,cy+6,cardW-16,40,Paper,true);
+                qty.enableAutoSizing=true;
+                qty.fontSizeMin=22;
+                Label("Rubies",x,cy-34,cardW-16,21,Mint,true);
+            }
+            string livePrice=store?.PriceFor(pack.id);
+            string buttonText=store?.Busy==true ? "Pending..." : livePrice ?? RubyFallbackPrice(pack.id,pack.amount);
+            float btnY=cy-(grid ? 52 : 108);
+            float btnH=grid ? 48 : 56;
+            string productId=pack.id;
+            Click(Box("Buy pack "+i,x,btnY,cardW-24,btnH,livePrice!=null ? Plum : new Color32(74,40,56,255)),
+                ()=>BuyRubyPack(productId));
+            var priceLabel=Label(buttonText,x,btnY,cardW-30,grid ? 22 : 24,Paper,true);
+            priceLabel.enableAutoSizing=true;
+            priceLabel.fontSizeMin=15;
+        }
+        string info=notice ?? (store?.Price==null
+            ? "Prices shown are typical USD tiers. Purchases are processed on Google Play or Apple App Store."
+            : "Purchases are billed securely through your mobile app store.");
+        var noteLabel=Label(info,0,grid ? -224 : -205,840,grid ? 19 : 20,Mint);
+        noteLabel.enableAutoSizing=true;
+        noteLabel.fontSizeMin=13;
+        ActionButton("Back",0,grid ? -296 : -284,()=>{rubyShop=false;notice=null;Draw();});
     }
 }

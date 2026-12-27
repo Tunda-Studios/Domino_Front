@@ -128,15 +128,60 @@ jobs:
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PASS="$(openssl rand -hex 16)"
           CERT_PATH="$RUNNER_TEMP/build_certificate.p12"
+          LEGACY_CERT_PATH="$RUNNER_TEMP/build_certificate_legacy.p12"
+          PEM_PATH="$RUNNER_TEMP/build_certificate.pem"
           PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
 
-          echo "$APPLE_CERT_BASE64" | base64 --decode > "$CERT_PATH"
-          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+          printf '%s' "$APPLE_CERT_BASE64" | tr -d '\r\n\t ' | base64 --decode > "$CERT_PATH"
+          printf '%s' "$APPLE_PROVISIONING_PROFILE_BASE64" | tr -d '\r\n\t ' | base64 --decode > "$PROFILE_PATH"
+
+          if [ ! -s "$CERT_PATH" ] || [ ! -s "$PROFILE_PATH" ]; then
+            echo "::error::Decoded Apple certificate or provisioning profile is empty. Verify APPLE_CERT_BASE64 and APPLE_PROVISIONING_PROFILE_BASE64."
+            exit 1
+          fi
+
+          echo "Decoded certificate: $(wc -c < "$CERT_PATH" | tr -d ' ') bytes ($(file -b "$CERT_PATH"))"
+          echo "Decoded provisioning profile: $(wc -c < "$PROFILE_PATH" | tr -d ' ') bytes ($(file -b "$PROFILE_PATH"))"
 
           security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+
+          if ! security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"; then
+            echo "Direct PKCS#12 import failed; attempting OpenSSL re-export to macOS-compatible legacy PKCS#12..."
+            OPENSSL_BIN="openssl"
+            if [ -x "/opt/homebrew/opt/openssl@3/bin/openssl" ]; then
+              OPENSSL_BIN="/opt/homebrew/opt/openssl@3/bin/openssl"
+            fi
+
+            if ! "$OPENSSL_BIN" pkcs12 -in "$CERT_PATH" -passin env:APPLE_CERT_PASSWORD -nodes -out "$PEM_PATH"; then
+              rm -f "$PEM_PATH"
+              if ! "$OPENSSL_BIN" pkcs12 -legacy -in "$CERT_PATH" -passin env:APPLE_CERT_PASSWORD -nodes -out "$PEM_PATH"; then
+                rm -f "$PEM_PATH"
+                echo "::error::APPLE_CERT_BASE64 is not a valid PKCS#12 (.p12) or APPLE_CERT_PASSWORD does not match."
+                exit 1
+              fi
+            fi
+
+            if ! grep -q "PRIVATE KEY" "$PEM_PATH"; then
+              rm -f "$PEM_PATH"
+              echo "::error::APPLE_CERT_BASE64 must be a .p12 containing both the Apple Distribution certificate and its private key (not a .cer file)."
+              exit 1
+            fi
+
+            if ! "$OPENSSL_BIN" pkcs12 -export -legacy -in "$PEM_PATH" -out "$LEGACY_CERT_PATH" -passout env:APPLE_CERT_PASSWORD; then
+              rm -f "$LEGACY_CERT_PATH"
+              if ! "$OPENSSL_BIN" pkcs12 -export -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 -in "$PEM_PATH" -out "$LEGACY_CERT_PATH" -passout env:APPLE_CERT_PASSWORD; then
+                rm -f "$PEM_PATH" "$LEGACY_CERT_PATH"
+                echo "::error::Failed to re-export APPLE_CERT_BASE64 as a macOS-compatible legacy PKCS#12 (.p12)."
+                exit 1
+              fi
+            fi
+
+            rm -f "$PEM_PATH"
+            security import "$LEGACY_CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          fi
+
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 

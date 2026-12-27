@@ -375,10 +375,12 @@ public sealed class DominoSession : IDisposable
         }
     }
 
-    public async Task<bool> Redeem(string store,string proof)
+    public async Task<bool> Redeem(string store,string proof,string productId=null)
     {
         if (!Secure || disposed) return false;
-        using (var data=new StringContent(new JObject {["store"]=store,["proof"]=proof}.ToString(),
+        var payload=new JObject {["store"]=store,["proof"]=proof};
+        if (!string.IsNullOrEmpty(productId)) payload["productId"]=productId;
+        using (var data=new StringContent(payload.ToString(),
             Encoding.UTF8,"application/json"))
         using (var response=await http.PostAsync(endpoint+"/api/finishers/redeem",data))
         {

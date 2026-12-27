@@ -167,19 +167,48 @@ public sealed partial class LocalDominoTable
     string notice;
     RubyStore store;
     int packAmount=60;
+    bool rubyShop;
+    (string id,int amount)[] rubyPacks={
+        ("domino_rubies_30",30),
+        ("domino_rubies_60",60),
+        ("domino_rubies_150",150),
+        ("domino_rubies_350",350),
+        ("domino_rubies_800",800),
+        ("domino_rubies_2200",2200)
+    };
 
     void ConfigureStore(Newtonsoft.Json.Linq.JObject state)
     {
-        packAmount=(int)state["pack"]["amount"];
+        var loaded=new System.Collections.Generic.List<(string id,int amount)>();
+        var list=state["packs"] as Newtonsoft.Json.Linq.JArray;
+        if (list!=null)
+        {
+            foreach (var entry in list)
+            {
+                string id=(string)entry?["id"];
+                int amount=(int?)entry?["amount"]??0;
+                if (!string.IsNullOrWhiteSpace(id) && amount>0) loaded.Add((id,amount));
+            }
+        }
+        if (loaded.Count==0)
+        {
+            string id=(string)state["pack"]?["id"];
+            int amount=(int?)state["pack"]?["amount"]??60;
+            if (!string.IsNullOrWhiteSpace(id) && amount>0) loaded.Add((id,amount));
+        }
+        if (loaded.Count>0) rubyPacks=loaded.ToArray();
+        packAmount=rubyPacks[0].amount;
         if (!Session.SignedIn || !Session.Secure || store!=null || Application.isEditor) return;
         string platform=Application.platform==RuntimePlatform.Android ? "google" :
             Application.platform==RuntimePlatform.IPhonePlayer ? "apple" : null;
         if (platform==null || System.Array.IndexOf(state["stores"].ToObject<string[]>(),platform)<0) return;
-        store=new RubyStore(Session,platform,(string)state["account"],(string)state["pack"]["id"],
+        string[] productIds=new string[rubyPacks.Length];
+        for (int i=0;i<rubyPacks.Length;i++) productIds[i]=rubyPacks[i].id;
+        store=new RubyStore(Session,platform,(string)state["account"],productIds,
             (message,refresh)=>{
                 if (refresh) { Wallet(); return; }
                 notice=message;
-                if ((showroom || editing>=0) && !finishing) Draw();
+                if ((showroom || editing>=0 || rubyShop) && !finishing) Draw();
             });
         store.Connect();
     }
@@ -189,9 +218,22 @@ public sealed partial class LocalDominoTable
         confirm=-1;
         if (Session?.SignedIn!=true)
             notice="Sign in to buy Rubies so purchases stay linked to your account.";
-        else if (store?.Price==null)
+        else
+        {
+            notice=null;
+            rubyShop=true;
+        }
+        Draw();
+    }
+
+    void BuyRubyPack(string productId)
+    {
+        if (Session?.SignedIn!=true)
+            notice="Sign in to buy Rubies so purchases stay linked to your account.";
+        else if (store==null || store.PriceFor(productId)==null)
             notice="Mobile checkout requires a connected Google Play or Apple storefront.";
-        else if (!store.Busy) store.Buy();
+        else if (!store.Busy)
+            store.Buy(productId);
         Draw();
     }
 
@@ -360,8 +402,8 @@ public sealed partial class LocalDominoTable
         }
         if(notice!=null)Label(notice,0,215,840,20,Mint);
         Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
-        Label(store?.Price==null ? "Ruby info" : store.Busy ? "Pending..." : packAmount+" Rubies  /  "+store.Price,
+        Label(store?.Busy==true ? "Pending..." : "Buy Rubies",
             156,-279,352,24,Paper,true);
-        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=false; confirm=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=rubyShop=false; confirm=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 }
