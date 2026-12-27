@@ -108,7 +108,7 @@ public sealed partial class LocalDominoTable
             int cap = (int?)g["maxPlayers"] ?? 4;
             var opps = g["opponentNames"]?.ToObject<string[]>() ?? Array.Empty<string>();
             string versus = opps.Length > 0 ? "vs " + string.Join(", ", opps) : "Waiting for opponents";
-            string tag = isQuick ? (seconds == 60 ? "Blitz" : "Quick") : "Private";
+            string tag = isQuick ? (seconds == ruleBlitzSeconds ? "Blitz" : "Quick") : "Private";
             string detail = status == "waiting"
                 ? tag + "   /   " + count + " of " + cap + " seated"
                 : tag + "   /   Round " + round;

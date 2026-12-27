@@ -126,7 +126,7 @@ public sealed partial class LocalDominoTable
         Label(name,-235,y+14,344,25,Paper,true);
         string info=status=="request"?"Friend request":status=="sent"?"Request sent":
             room!=null?(invite?"Group invite":"Open table")+"   "+row["seats"]+"/"+row["capacity"]+"   "+
-                ((int)row["seconds"]==86400?"1 day":(int)row["seconds"]==3600?"1 hour":"5 min"):code;
+                FormatDuration((int?)row["seconds"]??ruleQuickSeconds):code;
         Label(info,-235,y-18,344,19,invite?Gold:Mint);
         if(removing==code){
             FriendButton("Remove?",89,y,202,()=>{removing=null;FetchFriends("remove",code);},true);

@@ -27,7 +27,7 @@ public sealed partial class LocalDominoTable
         crowd.raycastTarget=false;
         var winner=Character(WinnerLook,0,0,320);
         crowd.customWinner=winner!=null;
-        var banner=Label("RAISE THE ROOF    /    "+headline,0,-h*.5f+252,840,34,Gold,true);
+        var banner=Label(FxNames[RoofId].ToUpperInvariant()+"    /    "+headline,0,-h*.5f+252,840,34,Gold,true);
         banner.enableAutoSizing=true;
 
         var music=overlay.gameObject.AddComponent<AudioSource>();

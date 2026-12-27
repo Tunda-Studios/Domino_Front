@@ -64,7 +64,7 @@ public sealed partial class LocalDominoTable
         ActionButton("Newer",260,-140,()=>history.pageToDisplay=Math.Min(Math.Max(1,history.textInfo.pageCount),history.pageToDisplay+1));
         chatStatus=Label("Connecting...",0,-141,270,20,Mint);
         chatInput=AccountField("Message","",-264);
-        chatInput.characterLimit=160;
+        chatInput.characterLimit=chatMaxLength;
         chatInput.onSubmit.AddListener(_=>SendChat());
         ActionButton("Send",0,-337,SendChat);
         counter=null;

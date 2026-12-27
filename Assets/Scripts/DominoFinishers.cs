@@ -5,6 +5,7 @@ using Image = UnityEngine.UI.Image;
 public sealed partial class LocalDominoTable
 {
     static readonly string[] FxNames = {"Gold Rush","Voltage","Meteor","Super Slam","Raise the Roof"};
+    static readonly string[] FxSubtitles = {"Sky dive","Lightning strike","Comet drop","Table break","Raise the Roof"};
     bool finishing, showroom;
     int landingIndex, equipped;
     Image landingFace;
@@ -76,7 +77,7 @@ public sealed partial class LocalDominoTable
         if(finishing)return;
         finishing=true;
         Draw();
-        Label(FxNames[style]+"   /   "+new[]{"Sky dive","Lightning strike","Comet drop","Table break","Raise the Roof"}[style],0,h*.5f-60,800,33,Mint,true);
+        Label(FxNames[style]+"   /   "+FxSubtitles[style],0,h*.5f-60,800,33,Mint,true);
         for(int i=0;i<3;i++){
             var sample=Box("Sample chain",(i-1.5f)*178+21.5f,-72,86,172,Color.white,art.Face(i+1,i+2,themes[0]));
             chainFaces.Add(sample);
@@ -217,8 +218,46 @@ public sealed partial class LocalDominoTable
             unlocked=state["themes"].ToObject<int[]>();
             sets=(Newtonsoft.Json.Linq.JArray)state["catalog"]["themes"];
             effects=(Newtonsoft.Json.Linq.JArray)state["catalog"]["effects"];
-            for(int i=0;i<sets.Count;i++) DominoArt.Titles[i]=(string)sets[i]["name"];
-            for(int i=0;i<effects.Count;i++) FxNames[i]=(string)effects[i]["name"];
+            for(int i=0;i<sets.Count && i<DominoArt.Titles.Length;i++) DominoArt.Titles[i]=(string)sets[i]["name"];
+            for(int i=0;i<effects.Count && i<FxNames.Length;i++) {
+                string fxName=(string)effects[i]["name"];
+                if(!string.IsNullOrWhiteSpace(fxName)) FxNames[i]=fxName;
+                string fxSub=(string)effects[i]["subtitle"];
+                if(!string.IsNullOrWhiteSpace(fxSub)) FxSubtitles[i]=fxSub;
+            }
+            var catalog=state["catalog"] as Newtonsoft.Json.Linq.JObject;
+            if(catalog!=null) {
+                var bots=catalog["bots"]?.ToObject<string[]>();
+                if(bots!=null && bots.Length==3) ApplyBotNames(bots);
+                var rules=catalog["rules"] as Newtonsoft.Json.Linq.JObject;
+                if(rules!=null) {
+                    int tw=(int?)rules["targetWins"]??ruleTargetWins;
+                    if(tw>=1) ruleTargetWins=tw;
+                    int qs=(int?)rules["quickSeconds"]??ruleQuickSeconds;
+                    if(qs>=10) ruleQuickSeconds=qs;
+                    int bs=(int?)rules["blitzSeconds"]??ruleBlitzSeconds;
+                    if(bs>=10) ruleBlitzSeconds=bs;
+                    int ll=(int?)rules["leaderboardLimit"]??ruleLeaderboardLimit;
+                    if(ll>=1) ruleLeaderboardLimit=ll;
+                    var pt=rules["privateTimers"]?.ToObject<int[]>();
+                    if(pt!=null && pt.Length>0) {
+                        bool validTimers=true;
+                        foreach(int t in pt) if(t<10) { validTimers=false; break; }
+                        if(validTimers) {
+                            rulePrivateTimers=pt;
+                            if(System.Array.IndexOf(rulePrivateTimers,duration)<0) duration=rulePrivateTimers[0];
+                        }
+                    }
+                }
+                var mod=catalog["moderation"] as Newtonsoft.Json.Linq.JObject;
+                if(mod!=null) {
+                    int maxLen=(int?)mod["maxMessageLength"]??chatMaxLength;
+                    if(maxLen>=20 && maxLen<=2000) {
+                        chatMaxLength=maxLen;
+                        if(chatInput) chatInput.characterLimit=chatMaxLength;
+                    }
+                }
+            }
             var saved=state["seatThemes"]?.ToObject<int[]>();
             for(int i=0;i<4;i++) {
                 int slot=saved!=null && saved.Length==4 ? saved[i] : i;

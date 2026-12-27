@@ -16,8 +16,9 @@ public sealed class CutthroatMatch
     public int Turn { get; private set; }
     public int Round { get; private set; }
     public bool Finished { get; private set; }
+    public int TargetWins { get; private set; } = 6;
     public int Winner { get; private set; } = -1;
-    public bool MatchOver => Winner >= 0 && Wins[Winner] == 6;
+    public bool MatchOver => Winner >= 0 && Wins[Winner] >= TargetWins;
     public int Left => Board[0].left;
     public int Right => Board[Board.Count-1].right;
 
@@ -31,6 +32,7 @@ public sealed class CutthroatMatch
         Seats=players.Count;
         if(Seats<2 || Seats>4)throw new FormatException("Expected two to four seats");
         Stock=(int?)state["stockCount"]??0;
+        TargetWins=Math.Max(1,(int?)state["targetWins"]??6);
         OpeningLeft=(int?)state["openingLeft"]??6;
         OpeningRight=(int?)state["openingRight"]??6;
         int local=(int?)state["viewerIndex"]??0;
@@ -53,8 +55,9 @@ public sealed class CutthroatMatch
             Board.Add(new Domino((int)t["left"],(int)t["right"],seats[(string)t["playedBy"]].ToString()));
     }
 
-    public CutthroatMatch(int? seed = null)
+    public CutthroatMatch(int? seed = null, int targetWins = 6)
     {
+        TargetWins = Math.Max(1, targetWins);
         random = seed.HasValue ? new Random(seed.Value) : new Random();
         for (int i=0; i<4; i++) Hands[i] = new List<Domino>();
         Deal();

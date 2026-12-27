@@ -71,6 +71,7 @@ public sealed partial class LocalDominoTable
             Label((string)leader["games"],306,y,144,24,Paper);
         }
         if(n==0)Label("No ranked matches yet",0,-168,710,25,Mint);
-        Label("Top 5 by match wins. Higher win rate breaks ties.",0,-331,790,21,Mint);
+        int limit = (int?)profileStats["leaderboardLimit"] ?? ruleLeaderboardLimit;
+        Label("Top "+limit+" by match wins. Higher win rate breaks ties.",0,-331,790,21,Mint);
     }
 }

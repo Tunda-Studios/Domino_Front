@@ -5,7 +5,56 @@ using Button = UnityEngine.UI.Button;
 
 public sealed partial class LocalDominoTable : MonoBehaviour
 {
+    const string BotNamesKey = "Cutthroat.BotNames.v1";
+    readonly string[] botNames = {"Maya","Leo","Jules"};
     readonly string[] Names = {"You","Maya","Leo","Jules"};
+    int ruleTargetWins = 6;
+    int ruleQuickSeconds = 300;
+    int ruleBlitzSeconds = 60;
+    int[] rulePrivateTimers = {86400, 3600, 300, 60};
+    int ruleLeaderboardLimit = 5;
+    int chatMaxLength = 160;
+
+    void LoadBotNames()
+    {
+        string saved = PlayerPrefs.GetString(BotNamesKey, "");
+        if (string.IsNullOrEmpty(saved)) return;
+        string[] parts = saved.Split('\n');
+        if (parts.Length != 3) return;
+        for (int i = 0; i < 3; i++)
+            if (!string.IsNullOrWhiteSpace(parts[i])) botNames[i] = parts[i].Trim();
+    }
+
+    void ApplyBotNames(string[] names)
+    {
+        if (names == null || names.Length != 3) return;
+        for (int i = 0; i < 3; i++)
+        {
+            if (string.IsNullOrWhiteSpace(names[i])) return;
+            botNames[i] = names[i].Trim();
+        }
+        PlayerPrefs.SetString(BotNamesKey, string.Join("\n", botNames));
+        PlayerPrefs.Save();
+        if (!multiplayer && (home || Game == null || Session == null))
+            for (int i = 0; i < 3; i++) Names[i + 1] = botNames[i];
+    }
+
+    static string FormatDuration(int seconds)
+    {
+        if (seconds >= 86400 && seconds % 86400 == 0)
+        {
+            int days = seconds / 86400;
+            return days == 1 ? "1 day" : days + " days";
+        }
+        if (seconds >= 3600 && seconds % 3600 == 0)
+        {
+            int hours = seconds / 3600;
+            return hours == 1 ? "1 hour" : hours + " hours";
+        }
+        if (seconds >= 60 && seconds % 60 == 0)
+            return (seconds / 60) + " min";
+        return seconds + "s";
+    }
     static readonly Color Dark = new Color32(8,36,41,255);
     static readonly Color Gold = new Color32(255,206,111,255);
     static readonly Color Paper = new Color32(254,248,227,255);
@@ -177,7 +226,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     void UpdateBlitz()
     {
         if(!blitz || !blitzLabel || Game==null || Game.Finished || expired)return;
-        int seconds=Mathf.Clamp(Mathf.CeilToInt((float)(blitzEnd-Time.realtimeSinceStartupAsDouble)),0,60);
+        int seconds=Mathf.Clamp(Mathf.CeilToInt((float)(blitzEnd-Time.realtimeSinceStartupAsDouble)),0,ruleBlitzSeconds);
         if(seconds!=lastSecond){
             lastSecond=seconds;
             blitzLabel.text="BLITZ   "+(seconds/60)+":"+(seconds%60).ToString("00");
@@ -221,7 +270,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(waiting){
             ChatButton(325,330);
             Label(quickRoom?"Quick Match":"Private room",0,270,820,44,Paper,true);
-            Label(seated+" of "+capacity+" seated   /   "+(capacity==4?"Block":"Draw")+(blitz?"   /   Blitz 60s":""),0,209,810,25,Mint);
+            Label(seated+" of "+capacity+" seated   /   "+(capacity==4?"Block":"Draw")+(blitz?"   /   Blitz "+FormatDuration(ruleBlitzSeconds):""),0,209,810,25,Mint);
             for(int i=0;i<capacity;i++){
                 float x=(i-(capacity-1)*.5f)*195;
                 Box("Seat "+i,x,80,176,182,new Color32(19,65,69,255));
@@ -231,7 +280,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
             if(quickRoom){
                 Label("Starts automatically with four people. No bots.",0,-96,810,26,Paper);
-                Label(blitz?"BLITZ   /   1 minute per turn":"5 minutes per turn",0,-145,810,22,Mint);
+                Label(blitz?"BLITZ   /   "+FormatDuration(ruleBlitzSeconds)+" per turn":FormatDuration(ruleQuickSeconds)+" per turn",0,-145,810,22,Mint);
                 ActionButton("Leave queue",0,-269,LeaveQueue);
                 return;
             }
@@ -245,8 +294,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             return;
         }
         Label("Game lobby",0,280,790,44,Paper,true);
-        HomeButton("Quick Match   /   5 min",-199,201,382,Gold,Dark,()=>Session.Request("quick",seconds:300));
-        HomeButton("Blitz   /   1 min",199,201,382,Mint,Dark,()=>Session.Request("quick",seconds:60));
+        HomeButton("Quick Match   /   "+FormatDuration(ruleQuickSeconds),-199,201,382,Gold,Dark,()=>Session.Request("quick",seconds:ruleQuickSeconds));
+        HomeButton("Blitz   /   "+FormatDuration(ruleBlitzSeconds),199,201,382,Mint,Dark,()=>Session.Request("quick",seconds:ruleBlitzSeconds));
         Label("4 players   /   Time per turn   /   No bots",0,143,844,21,Mint);
         Label("Draw until a tile fits or the stock runs out",0,83,832,24,Paper,true);
         for(int n=1;n<=3;n++){
@@ -259,8 +308,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             Label(n==1?"vs computer":n==2?"14 in stock":"7 in stock",x,-40,250,21,Mint);
         }
         Label("Private rooms   /   Time per turn",0,-104,812,22,Paper);
-        ActionButton(duration==86400?"1 day":duration==3600?"1 hour":duration==60?"Blitz 1 min":"5 minutes",-135,-167,()=>{
-            duration=duration==86400?3600:duration==3600?300:duration==300?60:86400;Draw();
+        ActionButton(duration==ruleBlitzSeconds ? "Blitz "+FormatDuration(duration) : FormatDuration(duration),-135,-167,()=>{
+            int idx=System.Array.IndexOf(rulePrivateTimers,duration);
+            duration=rulePrivateTimers[(idx+1)%rulePrivateTimers.Length];
+            Draw();
         });
         ActionButton("4 player block",135,-167,()=>Session.Request("host",seconds:duration));
         Label(roomHint??(expired?"Previous turn expired":"Copy a friend’s room code to join."),0,-229,844,22,Mint);
@@ -294,7 +345,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         int local=(int?)state["viewerIndex"]??0;
         seated=players.Count;
         capacity=(int?)state["maxPlayers"]??4;
-        blitz=(int?)state["turnSeconds"]==60;
+        blitz=(int?)state["turnSeconds"]==ruleBlitzSeconds;
         if(blitz && state["turnDeadline"]?.Type==Newtonsoft.Json.Linq.JTokenType.Date){
             var end=state["turnDeadline"].ToObject<System.DateTime>().ToUniversalTime();
             var now=System.DateTimeOffset.FromUnixTimeMilliseconds((long?)state["serverNow"]??System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -354,8 +405,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         selected=null;
         recent="";
         home=rooms=multiplayer=waiting=expired=false;
-        Names[1]="Maya";Names[2]="Leo";Names[3]="Jules";
-        Game=new CutthroatMatch();
+        LoadBotNames();
+        for (int i=0;i<3;i++) Names[i+1]=botNames[i];
+        Game=new CutthroatMatch(targetWins: ruleTargetWins);
         nextMove=Time.unscaledTime+1;
         Draw();
     }
@@ -363,6 +415,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     public void Open(RectTransform parent, string endpoint=null)
     {
         canvas = parent;
+        LoadBotNames();
+        for (int i=0;i<3;i++) Names[i+1]=botNames[i];
         // Keep the old testing controls out of keyboard and pointer navigation.
         foreach (var button in canvas.GetComponentsInChildren<Button>())
             if (button.name == "TestButton" || button.name == "TestLeftButton" || button.name == "TestRightButton")
@@ -437,7 +491,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (!Game.Finished) return;
         if (multiplayer && Game.MatchOver) { rooms=true;Draw();return; }
         if (Session!=null) { Session.Request(Game.MatchOver ? "new" : "deal",seats:Game.Seats); return; }
-        if (Game.MatchOver) Game = new CutthroatMatch();
+        if (Game.MatchOver) Game = new CutthroatMatch(targetWins: ruleTargetWins);
         else Game.Deal();
         recent = "";
         nextMove = Time.unscaledTime + 1;
@@ -546,7 +600,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         UpdateBlitz();
         Box("Trim",0,top-77,w+60,2,Gold);
         if(multiplayer) ChatButton(78,top-38);
-        Label(multiplayer?"Round "+Game.Round:Game.Seats<4?"R"+Game.Round+"  /  Stock "+Game.Stock:"Round " + Game.Round+"   /   First to 6",multiplayer?-67:24,top-38,multiplayer?128:280,multiplayer?16:24,Mint);
+        Label(multiplayer?"Round "+Game.Round:Game.Seats<4?"R"+Game.Round+"  /  Stock "+Game.Stock:"Round " + Game.Round+"   /   First to "+Game.TargetWins,multiplayer?-67:24,top-38,multiplayer?128:280,multiplayer?16:24,Mint);
         HomeButton("Settings",w/2-139,top-38,220,Gold,Dark,()=>{
             if(finishing || dragFace)return;
             gameSettings=!gameSettings;

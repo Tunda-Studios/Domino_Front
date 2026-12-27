@@ -30,10 +30,12 @@ public sealed partial class LocalDominoTable
         HomeButton("Rules", -155, 228, 280, helpPage == 0 ? Gold : Velvet, helpPage == 0 ? Dark : Paper, () => { helpPage = 0; Draw(); });
         HomeButton("Modes & Shop", 155, 228, 280, helpPage == 1 ? Gold : Velvet, helpPage == 1 ? Dark : Paper, () => { helpPage = 1; Draw(); });
 
+        int minTimer = rulePrivateTimers[0], maxTimer = rulePrivateTimers[0];
+        foreach (int t in rulePrivateTimers) { if (t < minTimer) minTimer = t; if (t > maxTimer) maxTimer = t; }
         string[] lines = helpPage == 0
             ? new[]
             {
-                "GOAL: First player to reach 6 round wins takes the match. Anyone finishing with 0 wins gets 'sixed'.",
+                "GOAL: First player to reach " + ruleTargetWins + " round wins takes the match." + (ruleTargetWins == 6 ? " Anyone finishing with 0 wins gets 'sixed'." : ""),
                 "OPENING: On round 1, the highest double opens (Double-6 in 4-player games). Round winners open the next round with any tile.",
                 "PLAYING: Match either open end of the board. Tap or drag a highlighted tile to place it.",
                 "4-PLAYER BLOCK vs DRAW: 4-player rooms deal all 28 tiles (pass if blocked). 2-3 player rooms draw from stock until a tile fits.",
@@ -41,8 +43,8 @@ public sealed partial class LocalDominoTable
             }
             : new[]
             {
-                "QUICK MATCH & BLITZ: Public 4-player block rooms with zero bots. Quick Match gives 5 min/turn; Blitz gives 60 sec/turn.",
-                "PRIVATE ROOMS & FRIENDS: Host 2, 3, or 4 player rooms with custom turn timers (1 min up to 1 day), copy the room code, or invite friends.",
+                "QUICK MATCH & BLITZ: Public 4-player block rooms with zero bots. Quick Match gives " + FormatDuration(ruleQuickSeconds) + "/turn; Blitz gives " + FormatDuration(ruleBlitzSeconds) + "/turn.",
+                "PRIVATE ROOMS & FRIENDS: Host 2, 3, or 4 player rooms with custom turn timers (" + FormatDuration(minTimer) + " up to " + FormatDuration(maxTimer) + "), copy the room code, or invite friends.",
                 "MY TABLES: Switch between all your active or waiting live rooms anytime from Home or Lobby.",
                 "COINS & RUBIES: Earn Coins from completed rounds (+bonus for wins) and Daily Sign-in. Unlock themes, outfits, and finishers in Shop.",
                 "CUSTOM AVATAR: Signed-in players can customize skin, hair, and outfits in Profile -> Character & clothes; finishers feature your look."

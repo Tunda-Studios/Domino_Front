@@ -61,7 +61,7 @@ public sealed partial class LocalDominoTable
         Box("Thumb",70,46,94,43,WinnerLook?.Length==10?DominoCharacter.Skin(WinnerLook):new Color32(196,94,47,255)).rectTransform.localRotation=Quaternion.Euler(0,0,-32);
         Box("Nail",42,62,29,26,new Color32(247,168,107,255)).rectTransform.localRotation=Quaternion.Euler(0,0,-32);
         counter=scene;
-        var title=Label("SUPER SLAM",0,-190,1000,97,Gold,true);
+        var title=Label(FxNames[SuperSlamId].ToUpperInvariant(),0,-190,1000,97,Gold,true);
         var result=Label(headline,0,-282,980,38,Paper,true);
         var winner=Character(WinnerLook,-365,-150,246);
         var flash=Box("Impact flash",0,0,5000,5000,Color.white);

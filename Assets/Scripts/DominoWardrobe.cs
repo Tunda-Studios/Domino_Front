@@ -4,9 +4,9 @@ using System;
 
 public sealed partial class LocalDominoTable
 {
-    static readonly string[] Features={"Skin tone","Hair","Hair color","Eyes","Facial hair","Glasses","Hat","Shirt","Pants","Shoes"};
-    static readonly string[] Nations={"Classic","Barbados","Jamaica"};
-    static readonly string[][] Choices={
+    static string[] Features={"Skin tone","Hair","Hair color","Eyes","Facial hair","Glasses","Hat","Shirt","Pants","Shoes"};
+    static string[] Nations={"Classic","Barbados","Jamaica"};
+    static string[][] Choices={
         new[]{"Espresso","Walnut","Bronze","Honey","Sand","Peach"},
         new[]{"Bald","Short","Curls","Side part","Locs","Puffs"},
         new[]{"Black","Brown","Auburn","Blond","Silver"},
@@ -14,6 +14,7 @@ public sealed partial class LocalDominoTable
         new[]{"None","Mustache","Beard"},new[]{"None","Round","Shades"},
         new[]{"No hat","Barbados","Jamaica"},Nations,Nations,Nations
     };
+    int[] defaultLook={2,2,0,0,0,0,0,0,0,0};
     int[] character,clothing,gearPrices,draft;
     string gearCurrency="Coins";
     readonly int[][] seatLooks=new int[4][];
@@ -36,12 +37,37 @@ public sealed partial class LocalDominoTable
         clothing=state["clothing"]?.ToObject<int[]>()??Array.Empty<int>();
         gearPrices=state["clothingPrices"]?.ToObject<int[]>();
         gearCurrency=(string)state["clothingCurrency"]??"Coins";
+        var w=state["catalog"]?["wardrobe"] as JObject;
+        if(w!=null){
+            var wPrices=w["prices"]?.ToObject<int[]>();
+            if(wPrices!=null && wPrices.Length==4) gearPrices=wPrices;
+            string wCur=(string)w["currency"];
+            if(!string.IsNullOrWhiteSpace(wCur)) gearCurrency=wCur;
+            var wFeatures=w["features"]?.ToObject<string[]>();
+            if(wFeatures!=null && wFeatures.Length==10) Features=wFeatures;
+            var wNations=w["nations"]?.ToObject<string[]>();
+            if(wNations!=null && wNations.Length>=2){
+                Nations=wNations;
+                Choices[7]=Nations;
+                Choices[8]=Nations;
+                Choices[9]=Nations;
+            }
+            var wChoices=w["choices"]?.ToObject<string[][]>();
+            if(wChoices!=null && wChoices.Length==10){
+                bool ok=true;
+                for(int i=0;i<10;i++) if(wChoices[i]==null || wChoices[i].Length==0){ ok=false; break; }
+                if(ok) Choices=wChoices;
+            }
+            var wDefault=w["defaultLook"]?.ToObject<int[]>();
+            if(wDefault!=null && wDefault.Length==10) defaultLook=wDefault;
+        }
     }
 
     int ClothingPrice(int index)
     {
         int slot=index-6;
-        if(slot<0 || draft[index]==0 || Array.IndexOf(clothing,slot*2+draft[index])>=0)return 0;
+        int paidNations=Math.Max(1,Nations.Length-1);
+        if(slot<0 || gearPrices==null || slot>=gearPrices.Length || draft[index]==0 || Array.IndexOf(clothing,slot*paidNations+draft[index])>=0)return 0;
         return gearPrices[slot];
     }
 
@@ -56,7 +82,8 @@ public sealed partial class LocalDominoTable
     {
         if(loading || !Session.SignedIn)return;
         if(!walletReady || gearPrices?.Length!=4){Notify("Wardrobe unavailable. Refreshing shop.");Wallet();return;}
-        draft=character?.Length==10?(int[])character.Clone():new[]{2,2,0,0,0,0,0,0,0,0};
+        draft=character?.Length==10?(int[])character.Clone():(int[])defaultLook.Clone();
+        for(int i=0;i<10;i++) draft[i]=Mathf.Clamp(draft[i],0,Choices[i].Length-1);
         checkout=clothesTab=false;
         outfitNote=null;
         wardrobeOpen=true;
@@ -113,8 +140,10 @@ public sealed partial class LocalDominoTable
         if(checkout){
             Label("New clothing",161,225,480,30,Paper,true);
             int line=0;
-            for(int i=6;i<10;i++)if(ClothingPrice(i)>0)
-                Label(Nations[draft[i]]+" "+Features[i]+"    "+ClothingPrice(i)+" "+gearCurrency,161,145-58*line++,492,24,Mint);
+            for(int i=6;i<10;i++)if(ClothingPrice(i)>0){
+                string nation=draft[i]<Nations.Length?Nations[draft[i]]:Choices[i][draft[i]];
+                Label(nation+" "+Features[i]+"    "+ClothingPrice(i)+" "+gearCurrency,161,145-58*line++,492,24,Mint);
+            }
             Label("Balance after purchase   "+(balance-total),161,-158,490,25,Gold,true);
         }else{
             HomeButton("Appearance",40,242,236,clothesTab?Velvet:Gold,clothesTab?Paper:Dark,()=>{if(!savingLook){clothesTab=false;Draw();}});
