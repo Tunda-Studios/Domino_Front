@@ -118,7 +118,6 @@ jobs:
           path: ios-build
 
       - name: Install Apple signing certificate and provisioning profile
-        id: signing
         env:
           APPLE_CERT_BASE64: ${{ secrets.APPLE_CERT_BASE64 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
@@ -144,26 +143,49 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
-          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-
-          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
-
-          echo "profile_uuid=$PROFILE_UUID" >> "$GITHUB_OUTPUT"
-          echo "profile_name=$PROFILE_NAME" >> "$GITHUB_OUTPUT"
+          security cms -D -i "$PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")
+          PROFILE_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$PROFILE_DIR"
+          cp "$PROFILE_PATH" "$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
 
       - name: Archive and export signed IPA
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
-          PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
         run: |
           XCODE_DIR="$(find ios-build -maxdepth 3 -name 'Unity-iPhone.xcodeproj' -exec dirname {} \; | head -n 1)"
           if [ -z "$XCODE_DIR" ]; then
             echo "Could not locate Unity-iPhone.xcodeproj inside ios-build"
             exit 1
           fi
+
+          # Only the app target accepts an App Store provisioning profile.
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")
+          python3 - "$XCODE_DIR/Unity-iPhone.xcodeproj/project.pbxproj" <<'PY'
+          import hashlib, os, pathlib, plistlib, subprocess, sys
+          profile = plistlib.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "profile.plist").read_bytes())
+          team = os.environ["APPLE_TEAM_ID"].strip()
+          bundle = os.environ["IOS_BUNDLE_ID"]
+          if team not in profile["TeamIdentifier"] or profile["Entitlements"]["application-identifier"] != f"{team}.{bundle}":
+              sys.exit("The Apple team or app bundle does not match the provisioning profile.")
+          identities = subprocess.check_output(["security", "find-identity", "-v", "-p", "codesigning"], text=True)
+          if not any(hashlib.sha1(cert).hexdigest().upper() in identities for cert in profile["DeveloperCertificates"]):
+              sys.exit("No installed code signing identity matches the provisioning profile.")
+
+          path = pathlib.Path(sys.argv[1])
+          project = plistlib.loads(subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", str(path)]))
+          objects = project["objects"]
+          app, = [obj for obj in objects.values() if obj.get("isa") == "PBXNativeTarget"
+                  and obj.get("name") == "Unity-iPhone" and obj.get("productType") == "com.apple.product-type.application"]
+          for config in objects[app["buildConfigurationList"]]["buildConfigurations"]:
+              settings = objects[config]["buildSettings"]
+              for key in list(settings):
+                  if key.split("[")[0] in {"CODE_SIGN_IDENTITY", "PROVISIONING_PROFILE", "PROVISIONING_PROFILE_SPECIFIER"}:
+                      del settings[key]
+              settings.update(PRODUCT_BUNDLE_IDENTIFIER=bundle, DEVELOPMENT_TEAM=team, CODE_SIGN_STYLE="Manual",
+                              CODE_SIGN_IDENTITY="Apple Distribution", PROVISIONING_PROFILE_SPECIFIER=profile["Name"])
+          path.write_bytes(plistlib.dumps(project, sort_keys=False))
+          PY
 
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -191,12 +213,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -archivePath "$RUNNER_TEMP/DominosCutThroat.xcarchive" \
-            PRODUCT_BUNDLE_IDENTIFIER="${IOS_BUNDLE_ID}" \
             CURRENT_PROJECT_VERSION="${{ needs.build-xcode.outputs.number }}" \
-            DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="${PROFILE_NAME}" \
             archive
 
           xcodebuild \
