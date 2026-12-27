@@ -28,6 +28,7 @@ jobs:
   build-xcode:
     name: Build Unity iOS Xcode project
     runs-on: ubuntu-latest
+    environment: Domino
     outputs:
       number: ${{ steps.version.outputs.number }}
 
@@ -57,7 +58,7 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: |
           if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
-            echo "Missing Unity license: set UNITY_LICENSE (personal .ulf) or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD."
+            echo "Missing Unity license in the Domino environment or repository secrets: set UNITY_LICENSE (personal .ulf) or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD."
             exit 1
           fi
 
