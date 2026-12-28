@@ -105,7 +105,7 @@ jobs:
   archive-and-submit:
     name: Archive IPA and upload to App Store Connect
     needs: build-xcode
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: Domino
 
     steps:

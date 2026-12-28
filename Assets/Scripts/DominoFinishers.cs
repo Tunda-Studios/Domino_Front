@@ -6,8 +6,14 @@ public sealed partial class LocalDominoTable
 {
     static readonly string[] FxNames = {"Gold Rush","Voltage","Meteor","Super Slam","Raise the Roof"};
     static readonly string[] FxSubtitles = {"Sky dive","Lightning strike","Comet drop","Table break","Raise the Roof"};
-    bool finishing, showroom;
-    int landingIndex, equipped;
+    static readonly string[] PlacementNames = {"Classic","Gold Spark","Voltage Arc","Meteor Pop"};
+    static readonly string[] PlacementSubtitles = {"Clean wood clack","Golden burst","Electric crackle","Fiery flare"};
+    bool finishing, showroom, placementShop, capturingPlacement;
+    int landingIndex, equipped, equippedPlacement, confirmPlacement=-1;
+    int[] placementPrices=new int[PlacementNames.Length];
+    bool[] ownedPlacements={true,false,false,false};
+    readonly int[] seatPlacements=new int[4];
+    Newtonsoft.Json.Linq.JArray placements;
     Image landingFace;
 
     // Keep the table's measured bends, orientation, actual faces and seat themes.
@@ -61,15 +67,92 @@ public sealed partial class LocalDominoTable
         winningSeat=seat;
         int style=seat==0?equipped:multiplayer?seatEffects[seat]:0;
         finishing=placed && Game.Finished && Game.Winner==seat && Game.Count(seat)==0;
+        capturingPlacement=placed && !finishing;
         landingFace=null;
         Draw();
+        capturingPlacement=false;
         if(!finishing || !landingFace){
             finishing=false;
             if(placed) PlaySfx(Game.Finished && Game.Winner==0 ? DominoSfxKind.Win : DominoSfxKind.Place);
+            if(placed && landingFace!=null){
+                int pStyle=seat==0?equippedPlacement:multiplayer?seatPlacements[seat]:0;
+                if(pStyle>0 && pStyle<=3) StartCoroutine(PlacementBurst(landingFace.rectTransform,pStyle-1));
+            }
+            landingFace=null;
             return;
         }
         PlaySfx(seat==0 ? DominoSfxKind.Win : DominoSfxKind.Slam);
         StartCoroutine(Slam(style,seat==0?"DOMINO!":Names[seat].ToUpperInvariant()+"  WINS"));
+    }
+
+    IEnumerator PlacementBurst(RectTransform tile,int impactStyle)
+    {
+        var stage=root;
+        if(!stage || !tile) yield break;
+        var pos=tile.anchoredPosition;
+        var prevCounter=counter;
+        counter=null;
+        var burst=Node("PlacementBurst",pos.x,pos.y,1100,820).gameObject.AddComponent<DominoImpact>();
+        counter=prevCounter;
+        burst.raycastTarget=false;
+        burst.rectTransform.localScale=Vector3.one*.34f;
+        for(float clock=0;clock<.45f;clock+=Time.deltaTime){
+            if(!stage || stage!=root || !burst) yield break;
+            burst.Sample(impactStyle,clock*1.45f);
+            if(tile) tile.localScale=Vector3.one*(1f+.14f*Mathf.Sin(Mathf.Clamp01(clock/.16f)*Mathf.PI));
+            yield return null;
+        }
+        if(tile) tile.localScale=Vector3.one;
+        if(burst) Destroy(burst.gameObject);
+    }
+
+    void PreviewPlacement(int id)
+    {
+        if(finishing) return;
+        StartCoroutine(PlacementPreviewAnim(id));
+    }
+
+    IEnumerator PlacementPreviewAnim(int id)
+    {
+        finishing=true;
+        Draw();
+        var stage=root;
+        Label("CARD PLACEMENT   /   "+PlacementNames[id]+"   ("+PlacementSubtitles[id]+")",0,h*.5f-60,860,28,Mint,true);
+        for(int i=0;i<3;i++){
+            var sample=Box("Sample chain",(i-1.5f)*178+21.5f,-42,86,172,Color.white,art.Face(i+1,i+2,themes[0]));
+            sample.rectTransform.localRotation=Quaternion.Euler(0,0,90);
+        }
+        var end=new Vector2(245.5f,-42);
+        var start=new Vector2(245.5f,-240);
+        var tile=Box("Preview placement",start.x,start.y,86,172,Color.white,art.Face(4,4,themes[0])).rectTransform;
+        for(float clock=0;clock<.18f;clock+=Time.deltaTime){
+            if(!stage || stage!=root || !tile){finishing=false;yield break;}
+            float u=Mathf.SmoothStep(0,1,clock/.18f);
+            tile.anchoredPosition=Vector2.Lerp(start,end,u);
+            tile.localScale=Vector3.one*(1.12f-.12f*u);
+            yield return null;
+        }
+        if(!stage || stage!=root || !tile){finishing=false;yield break;}
+        tile.anchoredPosition=end;
+        tile.localScale=Vector3.one;
+        PlaySfx(DominoSfxKind.Place);
+        DominoImpact burst=null;
+        if(id>0){
+            burst=Node("PreviewBurst",end.x,end.y,1100,820).gameObject.AddComponent<DominoImpact>();
+            burst.raycastTarget=false;
+            burst.rectTransform.localScale=Vector3.one*.34f;
+        }
+        for(float clock=0;clock<.45f;clock+=Time.deltaTime){
+            if(!stage || stage!=root){finishing=false;yield break;}
+            if(burst) burst.Sample(id-1,clock*1.45f);
+            if(tile) tile.localScale=Vector3.one*(1f+.14f*Mathf.Sin(Mathf.Clamp01(clock/.16f)*Mathf.PI));
+            yield return null;
+        }
+        if(tile) tile.localScale=Vector3.one;
+        if(burst) Destroy(burst.gameObject);
+        yield return new WaitForSeconds(.35f);
+        finishing=false;
+        if(this && stage==root) Draw();
     }
 
     void Preview(int style)
@@ -208,16 +291,16 @@ public sealed partial class LocalDominoTable
             (message,refresh)=>{
                 if (refresh) { Wallet(); return; }
                 notice=message;
-                if ((showroom || editing>=0 || rubyShop) && !finishing) Draw();
+                if ((showroom || placementShop || editing>=0 || rubyShop) && !finishing) Draw();
             });
         store.Connect();
     }
 
     void BuyRubies()
     {
-        confirm=-1;
+        confirm=confirmPlacement=-1;
         previewTheme=-1;
-        showroom=false;
+        showroom=placementShop=false;
         editing=-1;
         notice=Session?.SignedIn!=true ? "Sign in to buy Rubies so purchases stay linked to your account." : null;
         rubyShop=true;
@@ -236,6 +319,17 @@ public sealed partial class LocalDominoTable
     }
 
     string Currency(int id) => (string)effects[id]["currency"];
+    string PlacementCurrency(int id) => placements!=null && id<placements.Count ? (string)placements[id]["currency"] : id==0 ? "free" : id==3 ? "Rubies" : "Coins";
+
+    void PlacementAction(int id)
+    {
+        if (loading || Session==null || !walletReady || equippedPlacement==id) return;
+        if (ownedPlacements[id]) { Wallet("equipPlacement",id); return; }
+        notice=null;
+        confirm=-1;
+        confirmPlacement=id;
+        Draw();
+    }
 
     async void Wallet(string action=null,int id=0)
     {
@@ -246,11 +340,11 @@ public sealed partial class LocalDominoTable
         int request=++walletVersion;
         loading=true;
         notice=null;
-        confirm=-1;
-        if ((home || showroom || editing>=0 || rubyShop) && !finishing) Draw();
+        confirm=confirmPlacement=-1;
+        if ((home || showroom || placementShop || editing>=0 || rubyShop) && !finishing) Draw();
         try
         {
-            var quote=action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
+            var quote=action=="buyPlacement"?placements?[id]:action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
             var state=await source.Finishers(action,id,action=="themes"?practiceSeats:null,quote as Newtonsoft.Json.Linq.JObject);
             if (!this || source!=Session || request!=walletVersion) return;
             ReadCharacter(state);
@@ -258,12 +352,21 @@ public sealed partial class LocalDominoTable
             unlocked=state["themes"].ToObject<int[]>();
             sets=(Newtonsoft.Json.Linq.JArray)state["catalog"]["themes"];
             effects=(Newtonsoft.Json.Linq.JArray)state["catalog"]["effects"];
+            placements=state["catalog"]?["placements"] as Newtonsoft.Json.Linq.JArray;
             for(int i=0;i<sets.Count && i<DominoArt.Titles.Length;i++) DominoArt.Titles[i]=(string)sets[i]["name"];
             for(int i=0;i<effects.Count && i<FxNames.Length;i++) {
                 string fxName=(string)effects[i]["name"];
                 if(!string.IsNullOrWhiteSpace(fxName)) FxNames[i]=fxName;
                 string fxSub=(string)effects[i]["subtitle"];
                 if(!string.IsNullOrWhiteSpace(fxSub)) FxSubtitles[i]=fxSub;
+            }
+            if(placements!=null) {
+                for(int i=0;i<placements.Count && i<PlacementNames.Length;i++) {
+                    string pName=(string)placements[i]["name"];
+                    if(!string.IsNullOrWhiteSpace(pName)) PlacementNames[i]=pName;
+                    string pSub=(string)placements[i]["subtitle"];
+                    if(!string.IsNullOrWhiteSpace(pSub)) PlacementSubtitles[i]=pSub;
+                }
             }
             var catalog=state["catalog"] as Newtonsoft.Json.Linq.JObject;
             if(catalog!=null) {
@@ -321,6 +424,17 @@ public sealed partial class LocalDominoTable
             equipped=(int)state["equipped"];
             owned=new bool[FxNames.Length];
             foreach (int item in state["owned"].ToObject<int[]>()) owned[item]=true;
+            var pPrices=state["placementPrices"]?.ToObject<int[]>();
+            if (pPrices!=null && pPrices.Length>0) placementPrices=pPrices;
+            else if (placements!=null) {
+                placementPrices=new int[PlacementNames.Length];
+                for(int i=0;i<placements.Count && i<placementPrices.Length;i++) placementPrices[i]=(int?)placements[i]["price"]??0;
+            }
+            equippedPlacement=Mathf.Clamp((int?)state["equippedPlacement"]??0,0,PlacementNames.Length-1);
+            ownedPlacements=new bool[PlacementNames.Length];
+            ownedPlacements[0]=true;
+            var ownedP=state["ownedPlacements"]?.ToObject<int[]>();
+            if (ownedP!=null) foreach (int item in ownedP) if (item>=0 && item<ownedPlacements.Length) ownedPlacements[item]=true;
             walletReady=true;
             ConfigureStore(state);
             DailyNotice(action,priorDay);
@@ -331,7 +445,8 @@ public sealed partial class LocalDominoTable
             }
             else if(action=="themes") notice="Tiles saved to your profile.";
             else if(action=="daily") notice=null;
-            else if(action!=null) notice=FxNames[id]+" equipped";
+            else if(action=="buyPlacement" || action=="equipPlacement") notice=PlacementNames[id]+" placement equipped";
+            else if(action!=null) notice=FxNames[id]+" finisher equipped";
         }
         catch (System.Exception)
         {
@@ -360,6 +475,46 @@ public sealed partial class LocalDominoTable
         notice=null;
         confirm=id;
         Draw();
+    }
+
+    void ShowPlacements()
+    {
+        Label("Plays on every domino you place on the table",0,212,840,21,Mint);
+        for(int i=0;i<PlacementNames.Length;i++)
+        {
+            if(placements!=null && !Visible(placements,i)) continue;
+            int id=i;
+            float x=(i-1.5f)*210f;
+            var color=i==0 ? Mint : DominoImpact.Accent(i-1);
+            Box("Placement "+i,x,8,196,370,new Color32(21,64,68,255));
+            var nameLbl=Label(PlacementNames[i],x,158,184,24,color,true);
+            nameLbl.enableAutoSizing=true;
+            nameLbl.fontSizeMin=16;
+            var subLbl=Label(PlacementSubtitles[i],x,128,184,16,Mint);
+            subLbl.enableAutoSizing=true;
+            subLbl.fontSizeMin=12;
+            if(i>0){
+                var sample=Node("Placement sample "+i,x,54,1100,820).gameObject.AddComponent<DominoImpact>();
+                sample.raycastTarget=false;
+                sample.rectTransform.localScale=Vector3.one*.16f;
+                sample.Sample(i-1,i==1 ? .46f : i==2 ? .21f : .33f);
+            }
+            var face=Box("Placement face "+i,x,54,36,72,Color.white,art.Face(4,4,themes[0]));
+            face.rectTransform.localRotation=Quaternion.Euler(0,0,-15);
+            HomeButton("Preview",x,-42,168,color,Dark,()=>PreviewPlacement(id));
+            bool canAct=Session!=null && walletReady && !loading && equippedPlacement!=i;
+            int pPrice=i<placementPrices.Length ? placementPrices[i] : 0;
+            string text=i==equippedPlacement ? "Equipped" : Session==null ? "Preview only" :
+                !walletReady ? "..." : ownedPlacements[i] ? "Equip" : "Buy   "+pPrice+" "+PlacementCurrency(i);
+            if (canAct) Click(Box("Unlock placement "+id,x,-116,170,54,ownedPlacements[i] ? Mint : Gold),()=>PlacementAction(id));
+            var actLbl=Label(text,x,-116,164,20,canAct ? Dark : Mint,true);
+            actLbl.enableAutoSizing=true;
+            actLbl.fontSizeMin=14;
+        }
+        if(notice!=null) Label(notice,0,-212,840,20,Mint);
+        Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
+        Label(store?.Busy==true ? "Pending..." : "Buy Rubies",156,-279,352,24,Paper,true);
+        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 
     void ShowFx()
@@ -397,10 +552,10 @@ public sealed partial class LocalDominoTable
             HomeButton(actionLabel,x+123,-202,148,active?Velvet:owned[id]?Mint:Gold,
                 active?Paper:Dark,available && !active?()=>ShopAction(id):null);
         }
-        if(notice!=null)Label(notice,0,215,840,20,Mint);
+        Label(notice ?? "Winning slam animations   /   Plays on your round-winning domino",0,218,840,20,Mint);
         Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
         Label(store?.Busy==true ? "Pending..." : "Buy Rubies",
             156,-279,352,24,Paper,true);
-        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=rubyShop=false; confirm=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 }

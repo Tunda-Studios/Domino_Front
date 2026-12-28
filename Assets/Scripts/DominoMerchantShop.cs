@@ -32,9 +32,9 @@ public sealed partial class LocalDominoTable
         Box("Shop sign",x,sign,418,96,Brass);
         Box("Inlay",x,sign,410,88,Oak);
         Label("Nia's Domino Shop",x,sign+15,400,34,Paper,true);
-        var sub=Label("T I L E S  /  F I N I S H E R S  /  R U B I E S",x,sign-21,395,15,Gold,true);
+        var sub=Label("T I L E S  /  P L A C E M E N T S  /  F I N I S H E R S",x,sign-21,395,14,Gold,true);
         sub.enableAutoSizing=true;
-        sub.fontSizeMin=11;
+        sub.fontSizeMin=10;
 
         counter=Node("Merchant counter",narrow ? 0 : 246,narrow ? -227 : 0,0,0);
         Box("Carved counter",0,-5,926,741,Oak);
@@ -45,41 +45,43 @@ public sealed partial class LocalDominoTable
         if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
         else
         {
-            Tab("Tiles",-355,134,!showroom && !rubyShop,0);
-            Tab("Finishers",-213,134,showroom && !rubyShop,1);
-            Tab("Rubies",-71,134,rubyShop,2,new Color32(116,26,56,255));
+            Tab("Tiles",-351,96,!placementShop && !showroom && !rubyShop,0);
+            Tab("Placements",-235,122,placementShop && !rubyShop,1);
+            Tab("Finishers",-111,110,showroom && !placementShop && !rubyShop,2);
+            Tab("Rubies",-1,96,rubyShop,3,new Color32(116,26,56,255));
         }
-        Balance(false,118,coins);
-        Balance(true,310,rubies);
+        Balance(false,147,coins);
+        Balance(true,319,rubies);
         if (rubyShop) RubyShop();
-        else if (confirm>=0) PurchaseReview();
+        else if (confirm>=0 || confirmPlacement>=0) PurchaseReview();
+        else if (placementShop) ShowPlacements();
         else if (showroom) ShowFx();
         else ThemeMenu();
     }
 
     void Balance(bool premium,float x,int value)
     {
-        var pill=Box("Balance",x,298,178,58,Velvet);
-        if (premium) Click(pill,()=>OpenShopTab(2));
+        var pill=Box("Balance",x,298,160,58,Velvet);
+        if (premium) Click(pill,()=>OpenShopTab(3));
         if (premium)
         {
-            var gem=Box("Ruby",x-58,298,23,23,new Color32(236,38,92,255));
+            var gem=Box("Ruby",x-52,298,22,22,new Color32(236,38,92,255));
             gem.sprite=null;
             gem.rectTransform.localRotation=Quaternion.Euler(0,0,45);
-            var glint=Box("Facet",x-58,303,11,11,new Color32(255,162,174,255));
+            var glint=Box("Facet",x-52,303,10,10,new Color32(255,162,174,255));
             glint.sprite=null;
             glint.rectTransform.localRotation=gem.rectTransform.localRotation;
         }
         else
         {
-            Box("Coin",x-58,298,33,33,Brass);
-            Box("Mint",x-58,300,26,26,Gold);
-            Label("C",x-58,300,24,17,Oak,true);
+            Box("Coin",x-52,298,31,31,Brass);
+            Box("Mint",x-52,300,24,24,Gold);
+            Label("C",x-52,300,22,16,Oak,true);
         }
         var amount=Label(Session==null ? "Offline" : loading ? "..." : walletReady ?
-            value+(premium ? " Rubies" : " Coins") : "Unavailable",x+18,298,134,21,Paper,true);
+            value+(premium ? " Rubies" : " Coins") : "Unavailable",x+18,298,116,20,Paper,true);
         amount.enableAutoSizing=true;
-        amount.fontSizeMin=14;
+        amount.fontSizeMin=13;
     }
 
     void OpenShopTab(int tab)
@@ -90,10 +92,11 @@ public sealed partial class LocalDominoTable
             PlayerPrefs.SetString(ThemeKey,string.Join(",",themes));
             PlayerPrefs.Save();
         }
-        showroom=tab==1;
-        rubyShop=tab==2;
+        placementShop=tab==1;
+        showroom=tab==2;
+        rubyShop=tab==3;
         editing=tab==0 ? 0 : -1;
-        previewTheme=confirm=-1;
+        previewTheme=confirm=confirmPlacement=-1;
         notice=null;
         Draw();
     }
@@ -101,21 +104,22 @@ public sealed partial class LocalDominoTable
     void Tab(string title,float x,float width,bool active,int target,Color? inactiveFill=null)
     {
         var button=Box(title,x,298,width,58,active ? Gold : (inactiveFill ?? Velvet));
-        var lbl=Label(title,x,298,width-8,23,active ? Dark : Paper,true);
+        var lbl=Label(title,x,298,width-8,20,active ? Dark : Paper,true);
         lbl.enableAutoSizing=true;
-        lbl.fontSizeMin=16;
+        lbl.fontSizeMin=13;
         if (active) return;
         Click(button,()=>OpenShopTab(target));
     }
 
     void PurchaseReview()
     {
-        int id=confirm;
-        bool theme=editing>=0;
-        bool premium=(theme ? (string)sets[id]["currency"] : Currency(id))=="Rubies";
+        bool isPlacement=confirmPlacement>=0;
+        int id=isPlacement ? confirmPlacement : confirm;
+        bool theme=!isPlacement && editing>=0;
+        bool premium=(isPlacement ? PlacementCurrency(id) : theme ? (string)sets[id]["currency"] : Currency(id))=="Rubies";
         string currency=premium ? "Rubies" : "Coins";
-        string item=theme ? DominoArt.Titles[id] : FxNames[id];
-        int price=theme ? themePrices[id] : prices[id];
+        string item=isPlacement ? PlacementNames[id] : theme ? DominoArt.Titles[id] : FxNames[id];
+        int price=isPlacement ? placementPrices[id] : theme ? themePrices[id] : prices[id];
         int balance=premium ? rubies : coins;
         int remaining=balance-price;
         Label("Review purchase",0,179,800,38,Paper,true);
@@ -128,6 +132,17 @@ public sealed partial class LocalDominoTable
                 sample.rectTransform.localRotation=Quaternion.Euler(0,0,(1-i)*9);
             }
         }
+        else if (isPlacement)
+        {
+            if (id>0)
+            {
+                var burst=Node("Effect",-221,14,1000,1000).gameObject.AddComponent<DominoImpact>();
+                burst.raycastTarget=false;
+                burst.rectTransform.localScale=Vector3.one*.24f;
+                burst.Sample(id-1,.26f);
+            }
+            Box("Tile",-221,14,62,124,Color.white,art.Face(4,4,themes[0]));
+        }
         else
         {
             var burst=Node("Effect",-221,14,1000,1000).gameObject.AddComponent<DominoImpact>();
@@ -137,7 +152,7 @@ public sealed partial class LocalDominoTable
             Box("Tile",-221,14,62,124,Color.white,art.Face(4,4,themes[0]));
         }
         Label(item,-221,-103,350,30,Paper,true);
-        Label(theme ? "Tile set" : "Placement + finisher",-221,-141,340,21,Mint);
+        Label(theme ? "Domino tile set" : isPlacement ? "Card placement (every play)" : "Winning slam finisher",-221,-141,340,21,Mint);
         Box("Receipt",183,-26,413,306,Paper);
         Label("Your balance",183,86,390,23,Oak,true);
         Label(balance+" "+currency,183,47,388,31,Dark,true);
@@ -149,18 +164,18 @@ public sealed partial class LocalDominoTable
             premium ? "Rubies are sold on Google Play and the Apple App Store." :
             "Earn "+reward+" Coins each round and "+bonus+" extra for a win.";
         Label(notice ?? message,0,-217,848,22,Mint);
-        ActionButton("Cancel",-150,-289,()=>{confirm=-1;notice=null;Draw();});
+        ActionButton("Cancel",-150,-289,()=>{confirm=confirmPlacement=-1;notice=null;Draw();});
         if (remaining>=0)
             ActionButton("Confirm buy",150,-289,()=>{
                 if (loading || !walletReady || Session==null) return;
-                Wallet(theme ? "buyTheme" : "buy",id);
+                Wallet(isPlacement ? "buyPlacement" : theme ? "buyTheme" : "buy",id);
             });
         else if (premium)
             ActionButton("Buy Rubies",150,-289,BuyRubies);
         else
             ActionButton(home?"Home":"To table",150,-289,()=>{
-                confirm=previewTheme=-1;
-                showroom=rubyShop=false;
+                confirm=confirmPlacement=previewTheme=-1;
+                showroom=placementShop=rubyShop=false;
                 notice=null;
                 Resume();
             });
@@ -253,6 +268,6 @@ public sealed partial class LocalDominoTable
         var noteLabel=Label(info,0,grid ? -224 : -205,840,grid ? 19 : 20,Mint);
         noteLabel.enableAutoSizing=true;
         noteLabel.fontSizeMin=13;
-        ActionButton(home ? "Home" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;editing=-1;notice=null;Resume();});
+        ActionButton(home ? "Home" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;placementShop=false;editing=-1;confirm=confirmPlacement=-1;notice=null;Resume();});
     }
 }

@@ -40,8 +40,8 @@ public sealed partial class LocalDominoTable
     {
         if(Session==null || Session.Busy || loading)return;
         home=true;
-        rooms=showroom=rubyShop=false;
-        editing=previewTheme=confirm=-1;
+        rooms=showroom=placementShop=rubyShop=false;
+        editing=previewTheme=confirm=confirmPlacement=-1;
         roomHint=null;
         selected=null;
         Wallet();

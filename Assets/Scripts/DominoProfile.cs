@@ -29,6 +29,7 @@ public sealed partial class LocalDominoTable
     void CloseGameSettings()
     {
         gameSettings=false;
+        tipsResetNotice=false;
         Draw();
     }
 
@@ -38,9 +39,10 @@ public sealed partial class LocalDominoTable
         Box("Settings panel",0,0,830,502,Dark);
         Label("Gameplay settings",0,192,760,38,Gold,true);
         GameplayRows(110);
-        Label(multiplayer?"Live play continues while settings are open.":"Saved on this device",0,-88,780,22,Mint);
-        ActionButton("How to play",-148,-172,()=>{gameSettings=false;OpenHelp();});
-        ActionButton("Done",148,-172,CloseGameSettings);
+        Label(tipsResetNotice ? "Mode tips reset — they'll show again on each mode." : multiplayer ? "Live play continues while settings are open." : "Saved on this device",0,-88,780,22,Mint);
+        HomeButton("How to play",-240,-172,216,Velvet,Paper,()=>{gameSettings=false;tipsResetNotice=false;OpenHelp();});
+        HomeButton("Replay tips",0,-172,216,Velvet,Gold,ResetModeTips);
+        HomeButton("Done",240,-172,216,Gold,Dark,()=>{tipsResetNotice=false;CloseGameSettings();});
     }
     Texture2D portraits;
 
@@ -111,9 +113,9 @@ public sealed partial class LocalDominoTable
             Session.Dispose();
             Game=null;roomId=null;selected=null;roomHint=null;
             walletVersion++;walletReady=loading=false;sets=effects=null;
-            expired=waiting=rooms=multiplayer=showroom=rubyShop=false;
-            confirm=editing=previewTheme=-1;
-            coins=rubies=equipped=0;
+            expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=false;
+            confirm=confirmPlacement=editing=previewTheme=-1;
+            coins=rubies=equipped=equippedPlacement=0;
             for(int i=0;i<4;i++)themes[i]=i;
             address=alias="";
             registering=false;

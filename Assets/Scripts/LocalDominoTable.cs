@@ -139,10 +139,12 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     void Resume()
     {
         if (rubyShop) { rubyShop=false; notice=null; Draw(); return; }
-        if (previewTheme>=0) { previewTheme=-1; confirm=-1; notice=null; Draw(); return; }
+        if (previewTheme>=0) { previewTheme=-1; confirm=confirmPlacement=-1; notice=null; Draw(); return; }
         if(loading)return;
         if(Session==null){ PlayerPrefs.SetString(ThemeKey,string.Join(",",themes)); PlayerPrefs.Save(); }
         editing=-1;
+        placementShop=false;
+        confirm=confirmPlacement=-1;
         nextMove=Time.unscaledTime+1;
         Draw();
     }
@@ -311,6 +313,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 Label("Starts automatically with four people. No bots.",0,-96,810,26,Paper);
                 Label(blitz?"BLITZ   /   "+FormatDuration(ruleBlitzSeconds)+" per turn":FormatDuration(ruleQuickSeconds)+" per turn",0,-145,810,22,Mint);
                 ActionButton("Leave queue",0,-269,LeaveQueue);
+                MaybeShowModeTip();
                 return;
             }
             Label(roomId,0,-64,815,24,Mint);
@@ -320,6 +323,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             ActionButton("Home",-270,-281,GoHome);
             ActionButton("Leave room",host && seated==capacity?0:270,-281,LeavePrivateRoom);
             if(host && seated==capacity)ActionButton("Start match",270,-281,()=>Session.Request("start"));
+            MaybeShowModeTip();
             return;
         }
         Label("Game lobby",0,280,790,44,Paper,true);
@@ -409,6 +413,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if(multiplayer){
                 themes[i]=Mathf.Clamp((int?)players[(local+i)%seated]["theme"]??0,0,DominoArt.Titles.Length-1);
                 seatEffects[i]=Mathf.Clamp((int?)players[(local+i)%seated]["effect"]??0,0,FxNames.Length-1);
+                seatPlacements[i]=Mathf.Clamp((int?)players[(local+i)%seated]["placement"]??0,0,PlacementNames.Length-1);
             }
             roster+=(i==0?"":"    /    ")+Names[i];
         }
@@ -432,7 +437,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 " played "+t["left"]+" : "+t["right"]);
         }
         nextMove = Time.unscaledTime+.65f;
-        if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
+        if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
         else Draw();
     }
 
@@ -452,7 +457,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         error=null;
         selected=null;
         recent="";
-        home=rooms=multiplayer=waiting=expired=showroom=rubyShop=false;
+        home=rooms=multiplayer=waiting=expired=showroom=placementShop=rubyShop=false;
+        confirm=confirmPlacement=-1;
+        activeModeTip=null;
         LoadBotNames();
         for (int i=0;i<3;i++) Names[i+1]=botNames[i];
         Game=new CutthroatMatch(targetWins: ruleTargetWins);
@@ -492,17 +499,18 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(dailyPopup && Input.GetKeyDown(KeyCode.Escape)){DismissDaily();return;}
         if(profileOpen && Input.GetKeyDown(KeyCode.Escape)){CloseProfile();return;}
         if(gameSettings && Input.GetKeyDown(KeyCode.Escape)){CloseGameSettings();return;}
+        if(activeModeTip!=null && Input.GetKeyDown(KeyCode.Escape)){DismissModeTip();return;}
         if(rubyShop && Input.GetKeyDown(KeyCode.Escape)){rubyShop=false;notice=null;Draw();return;}
         TickChat();
 #if UNITY_STANDALONE && !UNITY_EDITOR
-        if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0) { confirm=-1;notice=null;Draw(); } else if (showroom) { if(!finishing) {showroom=false;confirm=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
+        if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0 || confirmPlacement>=0) { confirm=confirmPlacement=-1;notice=null;Draw(); } else if (showroom || placementShop) { if(!finishing) {showroom=placementShop=false;confirm=confirmPlacement=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
 #endif
         if (finishing) return;
         if (lastSize != canvas.rect.size) Draw();
         if(accountScreen || submitting || HasRecap)return;
         FriendsTick();
         if(home){
-            if(!loading && !showroom && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
+            if(!loading && !showroom && !placementShop && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
                 resetTime=0;Wallet();
             }
             return;
@@ -515,7 +523,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (Session.Live!=wasLive) { wasLive=Session.Live; Draw(); }
             if (Session.Busy || Game==null) return;
         }
-        if (dealing || editing>=0 || showroom || rubyShop || multiplayer || rooms) return;
+        if (dealing || activeModeTip!=null || editing>=0 || showroom || placementShop || rubyShop || multiplayer || rooms) return;
         if (!Game.Finished && Game.Turn != 0 && Time.unscaledTime >= nextMove)
         {
             if (Session!=null) { Session.Request("bot"); return; }
@@ -615,6 +623,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         felt.raycastTarget = true;
         if(home || rooms || waiting || expired || error!=null || finishing || accountScreen)gameSettings=false;
         if(home || rooms || waiting || expired || accountScreen || error!=null || HasRecap)dealing=false;
+        if(home || accountScreen || HasRecap || error!=null || friendsOpen || helpOpen || inboxOpen || gameSettings || showroom || placementShop || rubyShop || editing>=0)activeModeTip=null;
         if(accountScreen){character=null;helpOpen=inboxOpen=false;AccountScreen();return;}
         if(HasRecap){DrawRecap();return;}
         if(helpOpen){HelpScreen();return;}
@@ -630,14 +639,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(friendsOpen){FriendsScreen();return;}
         if(home){
             if(!finishing){
-                if(showroom || editing>=0 || rubyShop) Merchant(); else HomeScreen();
+                if(showroom || placementShop || editing>=0 || rubyShop) Merchant(); else HomeScreen();
             }
             return;
         }
         if (rooms || waiting || expired) { Rooms(); return; }
         if (Game==null) { Label("Connecting to server...",0,0,w-40,34,Paper,true); return; }
-        if (!finishing && (showroom || editing>=0 || rubyShop)) { Merchant(); return; }
-        if (showroom || rubyShop) return;
+        if (!finishing && (showroom || placementShop || editing>=0 || rubyShop)) { Merchant(); return; }
+        if (showroom || placementShop || rubyShop) return;
         float top = h/2;
         Box("Header",0,top-38,w+60,76,Dark);
         Box("Emblem",50-w/2,top-38,25,50,Color.white,art.Face(2,3,themes[0])).rectTransform.localRotation = Quaternion.Euler(0,0,15);
@@ -740,6 +749,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             Label(hint,0,bar+9,w-40,30,Paper,true);
             Label(recent,0,bar-24,w-40,22,Mint);
         }
+        MaybeShowModeTip();
     }
 
     void DrawBoard(float center,float height)
@@ -805,10 +815,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             var face = Box("Board "+t,x,y,s,s*2,Color.white,sprite);
             chainFaces.Add(face);
             shadow.rectTransform.localRotation = face.rectTransform.localRotation = Quaternion.Euler(0,0,angle);
-            if (finishing && i==landingIndex)
+            if ((finishing || capturingPlacement) && i==landingIndex)
             {
                 landingFace=face;
-                shadow.enabled=!finishing;
+                if (finishing) shadow.enabled=false;
             }
             if (i==0) Target(x-reach-39,y,true,-1,n==1?reach:Mathf.Min(reach,s));
             if (i==n-1) Target(x+(reverse ? -1 : 1)*(reach+39),y,false,reverse?-1:1,n==1?reach:Mathf.Min(reach,s));
