@@ -469,6 +469,47 @@ public sealed class DominoSession : IDisposable
             return response.IsSuccessStatusCode;
     }
 
+    public async Task<JObject> BlockChatPlayer(string room,int? seat=null)
+    {
+        if(!SignedIn)throw new InvalidOperationException("Sign in to block players.");
+        if(disposed || string.IsNullOrEmpty(room))throw new InvalidOperationException("No active room.");
+        var payload=new JObject();
+        if(seat.HasValue)payload["seat"]=seat.Value;
+        using(var body=new StringContent(payload.ToString(Formatting.None),Encoding.UTF8,"application/json"))
+        using(var response=await http.PostAsync(endpoint+"/api/games/"+room+"/chat/block",body)){
+            var text=await response.Content.ReadAsStringAsync();
+            JObject data=null;
+            try{ data=JObject.Parse(text); }catch(Exception){}
+            if(!response.IsSuccessStatusCode)
+                throw new InvalidOperationException((string)data?["error"]??"Could not block player.");
+            return data??new JObject();
+        }
+    }
+
+    public async Task<JArray> BlockedUsers()
+    {
+        if(!SignedIn)throw new InvalidOperationException("Sign in to manage blocked players.");
+        using(var response=await http.GetAsync(endpoint+"/api/auth/blocked")){
+            response.EnsureSuccessStatusCode();
+            var data=JObject.Parse(await response.Content.ReadAsStringAsync());
+            return data["blocked"] as JArray ?? new JArray();
+        }
+    }
+
+    public async Task<JArray> UnblockUser(string userId)
+    {
+        if(!SignedIn)throw new InvalidOperationException("Sign in to manage blocked players.");
+        using(var body=new StringContent(new JObject{["userId"]=userId}.ToString(Formatting.None),Encoding.UTF8,"application/json"))
+        using(var response=await http.PostAsync(endpoint+"/api/auth/unblock",body)){
+            var text=await response.Content.ReadAsStringAsync();
+            JObject data=null;
+            try{ data=JObject.Parse(text); }catch(Exception){}
+            if(!response.IsSuccessStatusCode)
+                throw new InvalidOperationException((string)data?["error"]??"Could not unblock player.");
+            return data?["blocked"] as JArray ?? new JArray();
+        }
+    }
+
     public async Task DeleteAccount(string password)
     {
         if(!SignedIn)throw new InvalidOperationException("Sign in first.");

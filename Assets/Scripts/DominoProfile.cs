@@ -5,7 +5,10 @@ using TMPro;
 public sealed partial class LocalDominoTable
 {
     bool profileOpen,gameSettings,deleteOpen,deletingAccount;
-    string deleteError;
+    bool blockedOpen,blockedLoading;
+    int blockedRequest,blockedPage;
+    string deleteError,blockedNote;
+    Newtonsoft.Json.Linq.JArray blockedList;
     TMP_InputField deletePasswordInput;
     bool Highlights => Session?.HighlightMoves ?? PlayerPrefs.GetInt("Offline.highlightMoves",1)!=0;
     bool Animations => Session?.ShowFinishers ?? PlayerPrefs.GetInt("Offline.finishers",1)!=0;
@@ -89,11 +92,102 @@ public sealed partial class LocalDominoTable
     void CloseProfile()
     {
         if(deleteOpen){if(!deletingAccount){deleteOpen=false;deleteError=null;Draw();}return;}
+        if(blockedOpen){blockedOpen=false;blockedRequest++;blockedNote=null;Draw();return;}
         if(statsOpen){statsOpen=false;statsRequest++;Draw();return;}
         if(wardrobeOpen){ExitWardrobe();return;}
         if(savingLook)return;
         profileOpen=false;
         Draw();
+    }
+
+    async void OpenBlocked()
+    {
+        if(loading || submitting || Session?.SignedIn!=true)return;
+        var source=Session;
+        int req=++blockedRequest;
+        blockedOpen=true;
+        blockedLoading=true;
+        blockedNote=null;
+        blockedPage=0;
+        Draw();
+        try{
+            var list=await source.BlockedUsers();
+            if(!this || req!=blockedRequest || source!=Session)return;
+            blockedList=list;
+        }catch(System.Exception){
+            if(this && req==blockedRequest) blockedNote="Could not load blocked players.";
+        }finally{
+            if(this && req==blockedRequest){
+                blockedLoading=false;
+                Draw();
+            }
+        }
+    }
+
+    async void UnblockPlayer(string userId)
+    {
+        if(blockedLoading || Session?.SignedIn!=true || string.IsNullOrEmpty(userId))return;
+        var source=Session;
+        int req=++blockedRequest;
+        blockedLoading=true;
+        blockedNote=null;
+        Draw();
+        try{
+            var list=await source.UnblockUser(userId);
+            if(!this || req!=blockedRequest || source!=Session)return;
+            blockedList=list;
+            blockedNote="Player unblocked.";
+        }catch(System.Exception ex){
+            if(this && req==blockedRequest)
+                blockedNote=ex is System.InvalidOperationException ? ex.Message : "Could not unblock player.";
+        }finally{
+            if(this && req==blockedRequest){
+                blockedLoading=false;
+                Draw();
+            }
+        }
+    }
+
+    void BlockedScreen()
+    {
+        Box("Blocked rim",0,0,846,766,Brass);
+        Box("Blocked panel",0,0,838,758,Dark);
+        Label("Blocked players",-160,316,460,36,Gold,true);
+        HomeButton("Done",290,316,172,Mint,Dark,CloseProfile);
+        if(blockedLoading && blockedList==null){
+            Label("Loading blocked players...",0,30,740,26,Mint);
+            return;
+        }
+        int count=blockedList?.Count??0;
+        if(count==0){
+            Label("No blocked players.",0,54,740,30,Paper,true);
+            Label("Block someone in room chat to hide their messages across all rooms.",0,-6,740,21,Mint);
+        }else{
+            const int perPage=5;
+            int totalPages=Mathf.Max(1,(count+perPage-1)/perPage);
+            blockedPage=Mathf.Clamp(blockedPage,0,totalPages-1);
+            int start=blockedPage*perPage;
+            int end=Mathf.Min(count,start+perPage);
+            for(int i=start;i<end;i++){
+                var row=blockedList[i];
+                int slot=i-start;
+                float y=200-slot*98;
+                string uid=(string)row["id"];
+                string uname=(string)row["displayName"]??"Player";
+                Box("Blocked row "+slot,0,y,760,82,Velvet);
+                var lbl=Label(uname,-110,y,470,25,Paper,true);
+                lbl.alignment=TextAlignmentOptions.MidlineLeft;
+                lbl.richText=false;
+                lbl.overflowMode=TextOverflowModes.Ellipsis;
+                HomeButton("Unblock",262,y,184,Gold,Dark,blockedLoading?null:()=>UnblockPlayer(uid));
+            }
+            if(totalPages>1){
+                HomeButton("< Prev",-220,-322,160,Velvet,Paper,()=>{blockedPage=Mathf.Max(0,blockedPage-1);Draw();});
+                Label("Page "+(blockedPage+1)+" of "+totalPages,0,-322,220,21,Mint,true);
+                HomeButton("Next >",220,-322,160,Velvet,Paper,()=>{blockedPage=Mathf.Min(totalPages-1,blockedPage+1);Draw();});
+            }
+        }
+        if(blockedNote!=null) Label(blockedNote,0,-266,760,21,Gold);
     }
 
     async void ConfirmDeleteAccount()
@@ -108,7 +202,8 @@ public sealed partial class LocalDominoTable
         try{
             await Session.DeleteAccount(pwd);
             if(!this)return;
-            deleteOpen=profileOpen=false;
+            deleteOpen=blockedOpen=profileOpen=false;
+            blockedList=null;blockedNote=null;
             CloseCheckout();
             Session.Dispose();
             Game=null;roomId=null;selected=null;roomHint=null;
@@ -158,13 +253,21 @@ public sealed partial class LocalDominoTable
     void ProfileScreen()
     {
         if(deleteOpen){DeleteAccountScreen();return;}
+        if(blockedOpen){BlockedScreen();return;}
         if(statsOpen){StatsScreen();return;}
         if(wardrobeOpen){Wardrobe();return;}
         Box("Profile rim",0,0,846,766,Brass);
         Box("Profile panel",0,0,838,758,Dark);
-        Label("Profile & settings",-178,316,425,38,Gold,true);
-        HomeButton("Stats",100,316,158,Gold,Dark,OpenStats);
-        HomeButton("Done",290,316,172,Mint,Dark,CloseProfile);
+        if(Session.SignedIn){
+            Label("Profile & settings",-210,316,360,34,Gold,true);
+            HomeButton("Stats",66,316,124,Gold,Dark,OpenStats);
+            HomeButton("Blocked",198,316,128,Velvet,Paper,OpenBlocked);
+            HomeButton("Done",336,316,134,Mint,Dark,CloseProfile);
+        }else{
+            Label("Profile & settings",-178,316,425,38,Gold,true);
+            HomeButton("Stats",100,316,158,Gold,Dark,OpenStats);
+            HomeButton("Done",290,316,172,Mint,Dark,CloseProfile);
+        }
         Portrait(Session.Avatar,-313,194,112);
         ProfileName(68,217,580,36);
         Label(Session.SignedIn?"Signed in":"Guest account",68,169,580,23,Mint).alignment=TextAlignmentOptions.MidlineLeft;

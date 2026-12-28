@@ -184,7 +184,7 @@ public sealed partial class LocalDominoTable
 #if DOMINO_RUBIES
                 "COINS & RUBIES: Earn Coins from completed rounds (+bonus for wins) and Daily Sign-in. Unlock themes, outfits, and finishers in Shop.",
 #else
-                "COINS: Earn Coins from completed rounds (+bonus for wins) and Daily Sign-in. Unlock themes, outfits, and finishers in Shop.",
+                "COINS: Earn Coins from completed rounds (+bonus for wins) and Daily Sign-in. Unlock tile sets, placements, outfits, and finishers in Shop.",
 #endif
                 "CUSTOM AVATAR: Signed-in players can customize skin, hair, and outfits in Profile -> Character & clothes; finishers feature your look."
             };

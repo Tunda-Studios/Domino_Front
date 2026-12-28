@@ -48,9 +48,11 @@ public sealed partial class LocalDominoTable
         Box("Shade",0,0,10000,10000,new Color(0,0,0,.65f)).raycastTarget=true;
         Box("Chat border",0,0,840,760,Gold);
         Box("Chat panel",0,0,834,754,Dark);
-        Label("ROOM CHAT",0,328,360,32,Gold,true);
-        Click(Box("Report chat",-316,328,152,58,Plum),ReportRoomChat);
-        Label("Report",-316,328,146,23,Paper,true);
+        Label("ROOM CHAT",46,328,360,32,Gold,true);
+        Click(Box("Report chat",-342,328,116,58,Plum),ReportRoomChat);
+        Label("Report",-342,328,110,22,Paper,true);
+        Click(Box("Block chat",-218,328,116,58,Oak),BlockRoomPlayer);
+        Label("Block",-218,328,110,22,Gold,true);
         Click(Box("Close chat",322,328,140,58,Mint),CloseChat);
         Label("Close",322,328,136,24,Dark,true);
         history=Label("",0,95,752,26,Paper);
@@ -62,7 +64,9 @@ public sealed partial class LocalDominoTable
         history.overflowMode=TextOverflowModes.Page;
         ActionButton("Older",-260,-140,()=>history.pageToDisplay=Math.Max(1,history.pageToDisplay-1));
         ActionButton("Newer",260,-140,()=>history.pageToDisplay=Math.Min(Math.Max(1,history.textInfo.pageCount),history.pageToDisplay+1));
-        chatStatus=Label("Connecting...",0,-141,270,20,Mint);
+        chatStatus=Label("Connecting...",0,-141,280,20,Mint);
+        chatStatus.enableAutoSizing=true;
+        chatStatus.fontSizeMin=12;
         chatInput=AccountField("Message","",-264);
         chatInput.characterLimit=chatMaxLength;
         chatInput.onSubmit.AddListener(_=>SendChat());
@@ -73,7 +77,7 @@ public sealed partial class LocalDominoTable
         chatInput.ActivateInputField();
     }
 
-    bool reportingChat;
+    bool reportingChat, blockingChat;
     async void ReportRoomChat()
     {
         if(reportingChat || !chatPanel || Session==null || string.IsNullOrEmpty(chatRoom))return;
@@ -86,6 +90,30 @@ public sealed partial class LocalDominoTable
             if(chatPanel && chatStatus) chatStatus.text="Report failed";
         }finally{
             reportingChat=false;
+        }
+    }
+
+    async void BlockRoomPlayer()
+    {
+        if(blockingChat || !chatPanel || Session==null || string.IsNullOrEmpty(chatRoom))return;
+        blockingChat=true;
+        if(chatStatus) chatStatus.text="Blocking player...";
+        try{
+            var result=await Session.BlockChatPlayer(chatRoom);
+            if(!chatPanel)return;
+            var messages=result["messages"] as Newtonsoft.Json.Linq.JArray;
+            if(messages!=null){
+                string lines=messages.Count==0?"Start the conversation":string.Join("\n",messages.Select(m=>(string)m["name"]+"   "+(string)m["text"]));
+                history.text=lines;
+                history.ForceMeshUpdate();
+                history.pageToDisplay=Math.Max(1,history.textInfo.pageCount);
+            }
+            string blockedName=(string)result["blockedName"]??"player";
+            if(chatStatus) chatStatus.text="Blocked "+blockedName+" — messages hidden";
+        }catch(Exception ex){
+            if(chatPanel && chatStatus) chatStatus.text=ex is InvalidOperationException ? ex.Message : "Block failed";
+        }finally{
+            blockingChat=false;
         }
     }
 

@@ -41,7 +41,7 @@ public sealed partial class LocalDominoTable
         AccountField("Email",address,registering?51:120).onValueChanged.AddListener(value=>address=value);
         passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?-63:-1,true);
         if(!registering) RecoveryLink("Forgot password?",0,true);
-        var note=Label(accountMessage??"Guests save solo progress on this device. Create an account for live matches, friends & custom characters.",0,-138,700,19,Mint);
+        var note=Label(accountMessage??(registering?"By registering, you agree to our Terms of Service & zero-tolerance chat rules.":"Guests save solo progress on this device. Create an account for live matches, friends & custom characters."),0,-138,700,19,Mint);
         note.enableAutoSizing=true;
         note.fontSizeMin=13;
         ActionButton(submitting?"Please wait":registering?"Register":"Sign in",0,-200,()=>SubmitAccount());
@@ -164,7 +164,8 @@ public sealed partial class LocalDominoTable
     void BeginAccount()
     {
         friendsOpen=addingFriend=fetchingFriends=inviteAfterHost=false;
-        helpOpen=inboxOpen=deleteOpen=false;
+        helpOpen=inboxOpen=deleteOpen=blockedOpen=false;
+        blockedList=null;blockedNote=null;
         enteredCode="";
         nextFriends=alerts=0;
         directory=null;
