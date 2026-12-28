@@ -183,6 +183,23 @@ public sealed class MobileEndpointBuildCheck : IPreprocessBuildWithReport
                     throw new BuildFailedException($"iOS Bundle Identifier mismatch: expected '{MobileStoreSetup.DefaultBundleId}', got '{iosId}'.");
             }
 
+            var rewardAsset = Resources.Load<TextAsset>("RewardUnits");
+            if (rewardAsset && !report.summary.options.HasFlag(BuildOptions.Development))
+            {
+                var units = Newtonsoft.Json.Linq.JObject.Parse(rewardAsset.text);
+                bool android = report.summary.platform == BuildTarget.Android;
+                string unit = (string)units[android ? "android" : "ios"];
+                if ((bool?)units["production"] == true && !string.IsNullOrEmpty(unit))
+                {
+                    var settings = AssetDatabase.LoadMainAssetAtPath("Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset");
+                    var app = settings ? new SerializedObject(settings).FindProperty(android ? "adMobAndroidAppId" : "adMobIOSAppId")?.stringValue : null;
+                    if (string.IsNullOrEmpty(app) || !System.Text.RegularExpressions.Regex.IsMatch(app, @"^ca-app-pub-[0-9]{16}~[0-9]{10}$") ||
+                        !System.Text.RegularExpressions.Regex.IsMatch(unit, @"^ca-app-pub-[0-9]{16}/[0-9]{10}$") ||
+                        app.StartsWith("ca-app-pub-3940256099942544~") || !unit.StartsWith(app.Split('~')[0]+"/"))
+                        throw new BuildFailedException("Live rewards need matching non-test AdMob app and rewarded unit IDs.");
+                }
+            }
+
             try { _ = ApiClient.ProductionUrl; }
             catch (Exception error) { throw new BuildFailedException("Production API configuration: " + error.Message); }
             if (PlayerSettings.insecureHttpOption != InsecureHttpOption.NotAllowed)

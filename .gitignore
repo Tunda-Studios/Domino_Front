@@ -84,3 +84,8 @@ Thumbs.db
 
 # Local environment settings
 /.env
+!Assets/GoogleMobileAds.meta
+!Assets/GoogleMobileAds/Resources.meta
+!Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset
+!Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset.meta
+!Assets/Resources/RewardUnits.json.meta

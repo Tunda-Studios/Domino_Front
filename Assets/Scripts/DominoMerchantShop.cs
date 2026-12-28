@@ -36,6 +36,8 @@ public sealed partial class LocalDominoTable
         sub.enableAutoSizing=true;
         sub.fontSizeMin=10;
 
+        RewardOffer(x,sign+94);
+
         counter=Node("Merchant counter",narrow ? 0 : 246,narrow ? -227 : 0,0,0);
         Box("Carved counter",0,-5,926,741,Oak);
         Box("Rim",0,0,916,732,Brass);

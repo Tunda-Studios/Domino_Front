@@ -107,8 +107,16 @@ public sealed class DominoSession : IDisposable
         this.receive = receive;
         this.failed = failed;
         // Keep local guest progress when the development service changes ports.
-        key = "Cutthroat."+original;
-        if (Option("-dominoProfile")!="") key+="."+Option("-dominoProfile");
+        string profile=Option("-dominoProfile");
+        string suffix=profile=="" ? "" : "."+profile;
+        key = "Cutthroat."+original+suffix;
+        // These two deployments share an identity store. Never migrate to a configurable third origin.
+        if (original=="https://dominos-ca-btbbdgaxfuaugabe.canadacentral-01.azurewebsites.net" &&
+            !PlayerPrefs.HasKey(key+".install"))
+        {
+            string previous="Cutthroat.https://dominos-fsejhubxc4dpawdr.westus3-01.azurewebsites.net"+suffix;
+            if (PlayerPrefs.HasKey(previous+".install")) key=previous;
+        }
         user = PlayerPrefs.GetString(key+".player","");
         if (string.IsNullOrEmpty(user))
         {
@@ -380,6 +388,20 @@ public sealed class DominoSession : IDisposable
                 response.EnsureSuccessStatusCode();
                 return JObject.Parse(await response.Content.ReadAsStringAsync());
             }
+        }
+    }
+
+    public async Task<JObject> AdReward(bool start, string ticket=null)
+    {
+        if (!Secure || !SignedIn || disposed) throw new InvalidOperationException();
+        string url=endpoint+"/api/finishers/rewarded";
+        if (!start && ticket!=null) url+="?ticket="+Uri.EscapeDataString(ticket);
+        using (var request=new HttpRequestMessage(start ? HttpMethod.Post : HttpMethod.Get,url))
+        using (var result=await http.SendAsync(request))
+        {
+            if ((int)result.StatusCode==429) return new JObject {["remaining"]=0};
+            result.EnsureSuccessStatusCode();
+            return JObject.Parse(await result.Content.ReadAsStringAsync());
         }
     }
 
