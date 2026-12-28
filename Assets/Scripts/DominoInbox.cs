@@ -12,6 +12,14 @@ public sealed partial class LocalDominoTable
     async void OpenInbox()
     {
         if (Session == null || loading || finishing) return;
+        if (!Session.SignedIn)
+        {
+            inboxOpen = true;
+            inboxLoading = false;
+            inboxFailed = false;
+            Draw();
+            return;
+        }
         var source = Session;
         int req = ++inboxRequest;
         inboxOpen = true;
@@ -59,8 +67,27 @@ public sealed partial class LocalDominoTable
         Box("Inbox rim", 0, 0, 868, 756, Brass);
         Box("Inbox panel", 0, 0, 860, 748, Dark);
         Label("My live tables", -165, 312, 480, 36, Gold, true);
-        HomeButton("Refresh", 142, 312, 166, Velvet, Paper, inboxLoading ? null : OpenInbox);
+        if (Session.SignedIn) HomeButton("Refresh", 142, 312, 166, Velvet, Paper, inboxLoading ? null : OpenInbox);
         HomeButton("Done", 322, 312, 152, Mint, Dark, CloseInbox);
+
+        if (!Session.SignedIn)
+        {
+            Label("Live multiplayer tables require an account", 0, 52, 780, 29, Paper, true);
+            Label("Your Solo Practice progress saves automatically on this device.", 0, -2, 780, 22, Mint);
+            HomeButton("Create account", -145, -86, 260, Gold, Dark, () =>
+            {
+                inboxOpen = false;
+                OpenCreateAccount("Create a free account to play live matches and track tables with friends.");
+            });
+            HomeButton("Practice Solo", 145, -86, 260, Velvet, Paper, () =>
+            {
+                inboxOpen = false;
+                home = false;
+                Session.Request("new");
+                Draw();
+            });
+            return;
+        }
 
         if (inboxLoading)
         {

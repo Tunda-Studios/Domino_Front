@@ -308,6 +308,14 @@ public sealed class DominoSession : IDisposable
                         Expired=true;
                         throw new InvalidOperationException("Sign in again.");
                     }
+                    if ((int)response.StatusCode==401 && !SignedIn) {
+                        string msg="Create an account to play live matches and with friends.";
+                        try {
+                            var body=JObject.Parse(await response.Content.ReadAsStringAsync());
+                            if (!string.IsNullOrEmpty((string)body["error"])) msg=(string)body["error"];
+                        } catch (Exception) {}
+                        throw new InvalidOperationException(msg);
+                    }
                     if ((int)response.StatusCode==404 && !create && action==null)
                     {
                         Id = "";

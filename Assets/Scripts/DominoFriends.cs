@@ -70,8 +70,12 @@ public sealed partial class LocalDominoTable
         Label("Friends",-300,322,250,44,Paper,true);
         FriendButton("Back",339,320,147,()=>{friendsOpen=addingFriend=false;removing=null;Draw();});
         if(!Session.SignedIn){
-            Label("Sign in to add friends and receive group invites.",0,54,820,28,Mint);
-            ActionButton("Sign in",0,-55,SwitchPlayer);
+            Label("Create an account to add friends and play together.",0,58,820,28,Mint);
+            ActionButton("Create account",-147,-55,()=>{
+                friendsOpen=false;
+                OpenCreateAccount("Create a free account to add friends and play together.");
+            });
+            ActionButton("Sign in",147,-55,SwitchPlayer);
             return;
         }
         var myCode=(string)directory?["code"];

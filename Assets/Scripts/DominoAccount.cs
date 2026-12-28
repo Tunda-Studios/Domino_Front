@@ -41,7 +41,7 @@ public sealed partial class LocalDominoTable
         AccountField("Email",address,registering?51:120).onValueChanged.AddListener(value=>address=value);
         passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?-63:-1,true);
         if(!registering) RecoveryLink("Forgot password?",0,true);
-        var note=Label(accountMessage??"Your collection and progress follow your account.",0,-138,700,19,Mint);
+        var note=Label(accountMessage??"Guests save solo progress on this device. Create an account for live matches, friends & custom characters.",0,-138,700,19,Mint);
         note.enableAutoSizing=true;
         note.fontSizeMin=13;
         ActionButton(submitting?"Please wait":registering?"Register":"Sign in",0,-200,()=>SubmitAccount());
@@ -49,7 +49,7 @@ public sealed partial class LocalDominoTable
             if(submitting)return;
             registering=!registering;accountMessage=null;Draw();
         });
-        ActionButton("Guest",147,-290,()=>{if(!submitting) EnterTable();});
+        ActionButton("Play as Guest",147,-290,()=>{if(!submitting) EnterTable();});
         if(Session!=null){
             var priv=Box("Privacy link",-96,-354,170,34,Velvet);
             Click(priv,()=>Application.OpenURL(Session.LegalUrl("/privacy")));
@@ -143,6 +143,24 @@ public sealed partial class LocalDominoTable
         BeginAccount();
     }
 
+    void OpenCreateAccount(string prompt=null)
+    {
+        if(Session==null || submitting || Session.Busy || loading || store?.Busy==true)return;
+        if(Session.SignedIn){SwitchPlayer();return;}
+        store?.Dispose();store=null;
+        Session.Dispose();
+        Game=null; roomId=null; selected=null; roomHint=null;
+        walletVersion++; walletReady=loading=false; sets=effects=null;
+        expired=waiting=rooms=multiplayer=showroom=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=false;
+        confirm=editing=previewTheme=-1;
+        coins=rubies=equipped=0;
+        for(int i=0;i<4;i++) themes[i]=i;
+        BeginAccount();
+        registering=true;
+        accountMessage=prompt??"Create a free account to play live matches, add friends, and customize your character.";
+        Draw();
+    }
+
     void BeginAccount()
     {
         friendsOpen=addingFriend=fetchingFriends=inviteAfterHost=false;
@@ -164,8 +182,8 @@ public sealed partial class LocalDominoTable
         accountScreen=false;
         Draw();
         string invite=DominoSession.Option("-dominoRoom");
-        if(invite=="host")Session.Request("host");
-        else if(System.Text.RegularExpressions.Regex.IsMatch(invite,"^[a-f0-9]{24}$"))Session.Request("join",room:invite);
+        if(Session.SignedIn && invite=="host")Session.Request("host");
+        else if(Session.SignedIn && System.Text.RegularExpressions.Regex.IsMatch(invite,"^[a-f0-9]{24}$"))Session.Request("join",room:invite);
         else GoHome();
     }
 }

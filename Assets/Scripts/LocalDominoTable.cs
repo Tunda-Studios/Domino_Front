@@ -323,6 +323,25 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             return;
         }
         Label("Game lobby",0,280,790,44,Paper,true);
+        if(!Session.SignedIn){
+            const string livePrompt="Create a free account to play Quick Match, Blitz, and with friends.";
+            HomeButton("Quick Match   /   "+FormatDuration(ruleQuickSeconds),-199,198,382,Velvet,Mint,()=>OpenCreateAccount(livePrompt));
+            HomeButton("Blitz   /   "+FormatDuration(ruleBlitzSeconds),199,198,382,Velvet,Mint,()=>OpenCreateAccount(livePrompt));
+            Label("Account required for live Quick Match, Blitz & Private rooms",0,136,844,21,Mint);
+            Label("Solo Practice vs Computer",0,66,820,30,Gold,true);
+            for(int n=2;n<=4;n++){
+                int size=n;
+                float x=(n-3)*262;
+                HomeButton("Solo "+size+"p",x,-8,236,size==3?Mint:Gold,Dark,()=>Session.Request("new",seats:size));
+                Label(size==2?"14 in stock":size==3?"7 in stock":"4 player block",x,-62,240,21,Mint);
+            }
+            Label("Solo practice saves your Coins, tiles & stats on this device.",0,-132,830,22,Paper);
+            Label(roomHint??(expired?"Previous turn expired":"Create a free account anytime to unlock live matches & friends."),0,-212,830,21,Mint);
+            HomeButton("Home",-262,-298,220,Velvet,Paper,GoHome);
+            HomeButton("Create account",0,-298,250,Gold,Dark,()=>OpenCreateAccount(livePrompt));
+            HomeButton("Friends",262,-298,220,Velvet,Paper,OpenFriends);
+            return;
+        }
         HomeButton("Quick Match   /   "+FormatDuration(ruleQuickSeconds),-199,201,382,Gold,Dark,()=>Session.Request("quick",seconds:ruleQuickSeconds));
         HomeButton("Blitz   /   "+FormatDuration(ruleBlitzSeconds),199,201,382,Mint,Dark,()=>Session.Request("quick",seconds:ruleBlitzSeconds));
         Label("4 players   /   Time per turn   /   No bots",0,143,844,21,Mint);

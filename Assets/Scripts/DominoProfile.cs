@@ -167,7 +167,16 @@ public sealed partial class LocalDominoTable
         ProfileName(68,217,580,36);
         Label(Session.SignedIn?"Signed in":"Guest account",68,169,580,23,Mint).alignment=TextAlignmentOptions.MidlineLeft;
         if(Session.SignedIn)HomeButton("Character & clothes",165,118,363,Gold,Dark,OpenWardrobe);
-        else Label("Choose a profile picture",0,93,740,24,Paper,true);
+        else{
+            var gate=Label("Account required for custom look",-212,114,340,19,Mint);
+            gate.enableAutoSizing=true;
+            gate.fontSizeMin=14;
+            HomeButton("Customize character",165,118,363,Velvet,Gold,()=>{
+                if(loading || submitting)return;
+                profileOpen=false;
+                OpenCreateAccount("Create a free account to customize your character and wardrobe.");
+            });
+        }
         for(int i=0;i<4;i++){
             int choice=i;
             float x=(i-1.5f)*167;
@@ -187,7 +196,7 @@ public sealed partial class LocalDominoTable
                 deleteOpen=true;deleteError=null;Draw();
             });
         else
-            Label("Saved locally",-266,-336,204,21,Mint);
+            Label("Solo saves here",-266,-336,204,21,Mint);
         var priv=Box("Profile privacy",-54,-336,112,50,Velvet);
         Click(priv,()=>Application.OpenURL(Session.LegalUrl("/privacy")));
         Label("Privacy",-54,-336,104,20,Mint,true);

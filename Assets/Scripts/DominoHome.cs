@@ -76,8 +76,13 @@ public sealed partial class LocalDominoTable
         Label("Dominos",-346,194,395,32,Gold,true);
         Label("Cut-Throat",-346,124,404,60,Paper,true);
         bool resume=!string.IsNullOrEmpty(Session.Id) && !expired && Game?.MatchOver!=true;
-        Label(waiting?"Room  /  "+seated+" of "+capacity+" seated":multiplayer && resume?"Live table  /  Round "+Game?.Round:
-            resume?"Continue your table":"Solo, private or quick match",-346,61,407,23,Mint);
+        string playSub=!Session.SignedIn
+            ? (resume ? "Continue your saved solo table" : "Solo saves here  /  Account for live & friends")
+            : (waiting ? "Room  /  "+seated+" of "+capacity+" seated" : multiplayer && resume ? "Live table  /  Round "+Game?.Round :
+                resume ? "Continue your table" : "Solo, private or quick match");
+        var playLabel=Label(playSub,-346,61,407,23,Mint);
+        playLabel.enableAutoSizing=true;
+        playLabel.fontSizeMin=15;
         for(int i=-1;i<=1;i++){
             var face=Box("Domino",9+66*i,130-17*i*i,88,176,Color.white,art.Face(i+5,i+5,themes[i+1]));
             face.rectTransform.localRotation=Quaternion.Euler(0,0,-24*i);
