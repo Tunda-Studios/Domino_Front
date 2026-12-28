@@ -104,7 +104,7 @@ jobs:
   archive-and-submit:
     name: Archive IPA and upload to App Store Connect
     needs: build-xcode
-    runs-on: macos-15
+    runs-on: macos-26
     environment: Domino
 
     steps:
@@ -113,6 +113,37 @@ jobs:
         with:
           name: dominos-ios-xcode-${{ needs.build-xcode.outputs.number }}
           path: ios-build
+
+      - name: Select Xcode 26+
+        run: |
+          BEST_XCODE="$(python3 - <<'PY'
+          import glob, plistlib, re, os
+          best = None
+          for app in glob.glob("/Applications/Xcode*.app"):
+              plist = os.path.join(app, "Contents", "Info.plist")
+              if not os.path.isfile(plist):
+                  continue
+              try:
+                  ver = str(plistlib.loads(open(plist, "rb").read()).get("CFBundleShortVersionString", ""))
+              except Exception:
+                  continue
+              parts = [int(x) for x in re.findall(r"\d+", ver)]
+              if parts and parts[0] >= 26:
+                  cand = (tuple(parts), app)
+                  if best is None or cand[0] > best[0]:
+                      best = cand
+          print(best[1] if best else "")
+          PY
+          )"
+          if [ -z "$BEST_XCODE" ]; then
+            echo "::error::No Xcode 26+ installation found in /Applications:"
+            ls -ld /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "Selecting $BEST_XCODE"
+          sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Install Apple signing certificate and provisioning profile
         env:
