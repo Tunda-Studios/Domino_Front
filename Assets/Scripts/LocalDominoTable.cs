@@ -76,7 +76,16 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     readonly int[] seatEffects=new int[4], practiceSeats={0,1,2,3};
     int? roundPaid,winPaid;
     Newtonsoft.Json.Linq.JArray sets,effects;
-    bool Visible(Newtonsoft.Json.Linq.JArray entries,int id)=>Session==null || entries!=null && id<entries.Count && (bool)entries[id]["enabled"];
+    bool Visible(Newtonsoft.Json.Linq.JArray entries,int id)
+    {
+        if (Session==null) return true;
+        if (entries==null || id>=entries.Count || !(bool)entries[id]["enabled"]) return false;
+        if (CanOffer((string)entries[id]["currency"])) return true;
+        // Keep owned cosmetic IDs stable even when a currency is unavailable.
+        if (entries==sets) return Owns(id);
+        if (entries==placements) return id<ownedPlacements.Length && ownedPlacements[id];
+        return entries==effects && id<owned.Length && owned[id];
+    }
     int Owner(int id)=>themes[0]==id ? 0 : -1;
     bool Owns(int id) => System.Array.IndexOf(unlocked,id)>=0;
 
@@ -155,7 +164,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,212,850,23,Mint);
         var visible=new System.Collections.Generic.List<int>();
         for (int theme=0;theme<DominoArt.Titles.Length;theme++)
-            if (Visible(sets,theme)) visible.Add(theme);
+            if (Session==null ? Owns(theme) : Visible(sets,theme)) visible.Add(theme);
         int cols=7;
         float stepX=122f, cardW=112f, cardH=196f;
         for (int index=0;index<visible.Count;index++)
@@ -213,7 +222,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             Click(Box("Browse "+step,step*355,50,88,88,Dark),()=>{
                 int next=id;
                 do { next=(next+offset+DominoArt.Titles.Length)%DominoArt.Titles.Length; }
-                while(!Visible(sets,next) && next!=id);
+                while(!(Session==null ? Owns(next) : Visible(sets,next)) && next!=id);
                 OpenSample(next);
             });
             Label(step<0 ? "<" : ">",step*355,53,80,43,Paper,true);
@@ -443,8 +452,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
     void Offline()
     {
-        store?.Dispose();
-        store=null;
+        CloseCheckout();
         Session?.Dispose();
         Session=null;
         character=null;
@@ -489,7 +497,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         RestoreAdPrivacy();
     }
 
-    void OnDestroy() { ClearToast(); CloseChat(); store?.Dispose(); Session?.Dispose(); art?.Dispose(); }
+    void OnDestroy() { ClearToast(); CloseChat(); CloseCheckout(); Session?.Dispose(); art?.Dispose(); }
 
     void Update()
     {

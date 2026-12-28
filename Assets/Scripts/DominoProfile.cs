@@ -109,13 +109,13 @@ public sealed partial class LocalDominoTable
             await Session.DeleteAccount(pwd);
             if(!this)return;
             deleteOpen=profileOpen=false;
-            store?.Dispose();store=null;
+            CloseCheckout();
             Session.Dispose();
             Game=null;roomId=null;selected=null;roomHint=null;
             walletVersion++;walletReady=loading=false;sets=effects=null;
             expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=false;
             confirm=confirmPlacement=editing=previewTheme=-1;
-            coins=rubies=equipped=equippedPlacement=0;
+            coins=equipped=equippedPlacement=0;
             for(int i=0;i<4;i++)themes[i]=i;
             address=alias="";
             registering=false;

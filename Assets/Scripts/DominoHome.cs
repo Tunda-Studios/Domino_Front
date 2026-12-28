@@ -62,12 +62,18 @@ public sealed partial class LocalDominoTable
         counter=Node("Home screen",0,0,1200,780);
         counter.localScale=Vector3.one*Mathf.Min(w/1220,h/800);
         var teal=new Color32(21,74,76,255);
+#if DOMINO_RUBIES
         var rose=new Color32(255,154,166,255);
+#endif
         Box("Header",0,335,1152,88,Dark);
         ProfileHeader();
 
+#if DOMINO_RUBIES
         Label(walletReady?coins+" Coins":"...",-10,335,180,26,Gold,true);
         Label(walletReady?rubies+" Rubies":"...",178,335,180,26,rose,true);
+#else
+        Label(walletReady?coins+" Coins":"...",72,335,320,26,Gold,true);
+#endif
         HomeButton("Rules",342,335,124,teal,Paper,OpenHelp);
         HomeButton("Settings",486,335,144,teal,Paper,OpenProfile);
 

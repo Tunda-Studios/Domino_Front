@@ -47,15 +47,26 @@ public sealed partial class LocalDominoTable
         if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
         else
         {
+#if DOMINO_RUBIES
             Tab("Tiles",-351,96,!placementShop && !showroom && !rubyShop,0);
             Tab("Placements",-235,122,placementShop && !rubyShop,1);
             Tab("Finishers",-111,110,showroom && !placementShop && !rubyShop,2);
             Tab("Rubies",-1,96,rubyShop,3,new Color32(116,26,56,255));
+#else
+            Tab("Tiles",-322,164,!placementShop && !showroom,0);
+            Tab("Placements",-122,212,placementShop,1);
+            Tab("Finishers",92,190,showroom && !placementShop,2);
+#endif
         }
+#if DOMINO_RUBIES
         Balance(false,147,coins);
         Balance(true,319,rubies);
         if (rubyShop) RubyShop();
         else if (confirm>=0 || confirmPlacement>=0) PurchaseReview();
+#else
+        Balance(false,319,coins);
+        if (confirm>=0 || confirmPlacement>=0) PurchaseReview();
+#endif
         else if (placementShop) ShowPlacements();
         else if (showroom) ShowFx();
         else ThemeMenu();
@@ -64,6 +75,7 @@ public sealed partial class LocalDominoTable
     void Balance(bool premium,float x,int value)
     {
         var pill=Box("Balance",x,298,160,58,Velvet);
+#if DOMINO_RUBIES
         if (premium) Click(pill,()=>OpenShopTab(3));
         if (premium)
         {
@@ -75,13 +87,18 @@ public sealed partial class LocalDominoTable
             glint.rectTransform.localRotation=gem.rectTransform.localRotation;
         }
         else
+#endif
         {
             Box("Coin",x-52,298,31,31,Brass);
             Box("Mint",x-52,300,24,24,Gold);
             Label("C",x-52,300,22,16,Oak,true);
         }
         var amount=Label(Session==null ? "Offline" : loading ? "..." : walletReady ?
+#if DOMINO_RUBIES
             value+(premium ? " Rubies" : " Coins") : "Unavailable",x+18,298,116,20,Paper,true);
+#else
+            value+" Coins" : "Unavailable",x+18,298,116,20,Paper,true);
+#endif
         amount.enableAutoSizing=true;
         amount.fontSizeMin=13;
     }
@@ -89,6 +106,9 @@ public sealed partial class LocalDominoTable
     void OpenShopTab(int tab)
     {
         if (loading) return;
+#if !DOMINO_RUBIES
+        if (tab<0 || tab>2) return;
+#endif
         if (editing>=0 && Session==null)
         {
             PlayerPrefs.SetString(ThemeKey,string.Join(",",themes));
@@ -96,7 +116,9 @@ public sealed partial class LocalDominoTable
         }
         placementShop=tab==1;
         showroom=tab==2;
+#if DOMINO_RUBIES
         rubyShop=tab==3;
+#endif
         editing=tab==0 ? 0 : -1;
         previewTheme=confirm=confirmPlacement=-1;
         notice=null;
@@ -118,11 +140,19 @@ public sealed partial class LocalDominoTable
         bool isPlacement=confirmPlacement>=0;
         int id=isPlacement ? confirmPlacement : confirm;
         bool theme=!isPlacement && editing>=0;
+#if DOMINO_RUBIES
         bool premium=(isPlacement ? PlacementCurrency(id) : theme ? (string)sets[id]["currency"] : Currency(id))=="Rubies";
         string currency=premium ? "Rubies" : "Coins";
+#else
+        const string currency="Coins";
+#endif
         string item=isPlacement ? PlacementNames[id] : theme ? DominoArt.Titles[id] : FxNames[id];
         int price=isPlacement ? placementPrices[id] : theme ? themePrices[id] : prices[id];
+#if DOMINO_RUBIES
         int balance=premium ? rubies : coins;
+#else
+        int balance=coins;
+#endif
         int remaining=balance-price;
         Label("Review purchase",0,179,800,38,Paper,true);
         Box("Item tray",-221,-26,356,306,Velvet);
@@ -163,7 +193,9 @@ public sealed partial class LocalDominoTable
         Label(remaining<0 ? "Need "+(-remaining)+" more "+currency : remaining+" "+currency+" left",
             183,-102,396,28,remaining<0 ? Plum : Dark,true);
         string message=remaining>=0 ? "Buy once and keep it in your collection." :
+#if DOMINO_RUBIES
             premium ? "Rubies are sold on Google Play and the Apple App Store." :
+#endif
             "Earn "+reward+" Coins each round and "+bonus+" extra for a win.";
         Label(notice ?? message,0,-217,848,22,Mint);
         ActionButton("Cancel",-150,-289,()=>{confirm=confirmPlacement=-1;notice=null;Draw();});
@@ -172,8 +204,10 @@ public sealed partial class LocalDominoTable
                 if (loading || !walletReady || Session==null) return;
                 Wallet(isPlacement ? "buyPlacement" : theme ? "buyTheme" : "buy",id);
             });
+#if DOMINO_RUBIES
         else if (premium)
             ActionButton("Buy Rubies",150,-289,BuyRubies);
+#endif
         else
             ActionButton(home?"Home":"To table",150,-289,()=>{
                 confirm=confirmPlacement=previewTheme=-1;
@@ -183,6 +217,7 @@ public sealed partial class LocalDominoTable
             });
     }
 
+#if DOMINO_RUBIES
     static string RubyPackTag(string id,int amount)
     {
         if (id=="domino_rubies_2200" || amount>=2200) return "Best value";
@@ -272,4 +307,5 @@ public sealed partial class LocalDominoTable
         noteLabel.fontSizeMin=13;
         ActionButton(home ? "Home" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;placementShop=false;editing=-1;confirm=confirmPlacement=-1;notice=null;Resume();});
     }
+#endif
 }

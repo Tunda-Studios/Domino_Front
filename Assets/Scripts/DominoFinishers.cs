@@ -243,14 +243,19 @@ public sealed partial class LocalDominoTable
     }
 
     readonly int[] savedSeats={0,1,2,3};
-    int coins, rubies, reward, bonus, confirm=-1, walletVersion;
+    int coins, reward, bonus, confirm=-1, walletVersion;
     int[] prices=new int[FxNames.Length];
     bool[] owned={true,false,false,true,true};
     bool loading, walletReady;
     string notice;
+    // Restore com.unity.purchasing 5.6.2 before enabling DOMINO_RUBIES.
+    bool rubyShop;
+#if DOMINO_RUBIES
+    int rubies;
+    bool CheckoutBusy => store?.Busy==true;
+    void CloseCheckout() { store?.Dispose(); store=null; rubies=0; }
     RubyStore store;
     int packAmount=60;
-    bool rubyShop;
     (string id,int amount)[] rubyPacks={
         ("domino_rubies_30",30),
         ("domino_rubies_60",60),
@@ -318,8 +323,25 @@ public sealed partial class LocalDominoTable
         Draw();
     }
 
+#else
+    bool CheckoutBusy => false;
+    void CloseCheckout() {}
+#endif
+
+    static bool CanOffer(string currency)
+    {
+#if DOMINO_RUBIES
+        if (currency=="Rubies") return true;
+#endif
+        return currency=="Coins" || currency=="free";
+    }
+
     string Currency(int id) => (string)effects[id]["currency"];
+#if DOMINO_RUBIES
     string PlacementCurrency(int id) => placements!=null && id<placements.Count ? (string)placements[id]["currency"] : id==0 ? "free" : id==3 ? "Rubies" : "Coins";
+#else
+    string PlacementCurrency(int id) => (string)placements?[id]?["currency"];
+#endif
 
     void PlacementAction(int id)
     {
@@ -345,6 +367,8 @@ public sealed partial class LocalDominoTable
         try
         {
             var quote=action=="buyPlacement"?placements?[id]:action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
+            if ((action=="buyPlacement" || action=="buyTheme" || action=="buy") &&
+                !CanOffer((string)quote?["currency"])) throw new System.InvalidOperationException();
             var state=await source.Finishers(action,id,action=="themes"?practiceSeats:null,quote as Newtonsoft.Json.Linq.JObject);
             if (!this || source!=Session || request!=walletVersion) return;
             ReadCharacter(state);
@@ -417,7 +441,9 @@ public sealed partial class LocalDominoTable
             if(claimed) dailyPopup=false;
             resetTime=Time.realtimeSinceStartupAsDouble+System.Math.Max(1,((long)daily["resetAt"]-(long)daily["serverTime"])/1000.0);
             coins=(int)state["coins"];
+#if DOMINO_RUBIES
             rubies=(int)state["rubies"];
+#endif
             prices=state["prices"].ToObject<int[]>();
             reward=(int)state["roundReward"];
             bonus=(int)state["winBonus"];
@@ -436,7 +462,9 @@ public sealed partial class LocalDominoTable
             var ownedP=state["ownedPlacements"]?.ToObject<int[]>();
             if (ownedP!=null) foreach (int item in ownedP) if (item>=0 && item<ownedPlacements.Length) ownedPlacements[item]=true;
             walletReady=true;
+#if DOMINO_RUBIES
             ConfigureStore(state);
+#endif
             DailyNotice(action,priorDay);
             if (action=="buyTheme")
             {
@@ -480,11 +508,13 @@ public sealed partial class LocalDominoTable
     void ShowPlacements()
     {
         Label("Plays on every domino you place on the table",0,212,840,21,Mint);
+        var offers=new System.Collections.Generic.List<int>();
         for(int i=0;i<PlacementNames.Length;i++)
+            if (Visible(placements,i)) offers.Add(i);
+        for(int slot=0;slot<offers.Count;slot++)
         {
-            if(placements!=null && !Visible(placements,i)) continue;
-            int id=i;
-            float x=(i-1.5f)*210f;
+            int i=offers[slot], id=i;
+            float x=(slot-(offers.Count-1)*.5f)*210f;
             var color=i==0 ? Mint : DominoImpact.Accent(i-1);
             Box("Placement "+i,x,8,196,370,new Color32(21,64,68,255));
             var nameLbl=Label(PlacementNames[i],x,158,184,24,color,true);
@@ -512,18 +542,25 @@ public sealed partial class LocalDominoTable
             actLbl.fontSizeMin=14;
         }
         if(notice!=null) Label(notice,0,-212,840,20,Mint);
+#if DOMINO_RUBIES
         Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
         Label(store?.Busy==true ? "Pending..." : "Buy Rubies",156,-279,352,24,Paper,true);
-        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        const int backX=-189;
+#else
+        const int backX=0;
+#endif
+        ActionButton(home?"Home":"To table",backX,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 
     void ShowFx()
     {
+        var offers=new System.Collections.Generic.List<int>();
         for(int i=0;i<SuperSlamId;i++)
+            if (Visible(effects,i)) offers.Add(i);
+        for(int slot=0;slot<offers.Count;slot++)
         {
-            if(!Visible(effects,i)) continue;
-            int id=i;
-            float x=(i-1)*270;
+            int i=offers[slot], id=i;
+            float x=(slot-(offers.Count-1)*.5f)*270;
             var color=DominoImpact.Accent(i);
             Box("Finish",x,24,250,365,new Color32(21,64,68,255));
             Label(FxNames[i],x,164,246,32,color,true);
@@ -546,16 +583,21 @@ public sealed partial class LocalDominoTable
             float x=i==SuperSlamId?-205:205;
             bool available=Session!=null && walletReady && !loading;
             bool active=equipped==id;
-            string actionLabel=active?"Equipped":!available?(prices[id]>0?prices[id]+" "+Currency(id):"Free"):
+            string actionLabel=active?"Equipped":!available?(owned[id]?"Owned":prices[id]>0?prices[id]+" "+Currency(id):"Free"):
                 owned[id]?"Equip":prices[id]+" "+Currency(id);
             HomeButton(FxNames[id],x-78,-202,236,Gold,Dark,()=>Preview(id));
             HomeButton(actionLabel,x+123,-202,148,active?Velvet:owned[id]?Mint:Gold,
                 active?Paper:Dark,available && !active?()=>ShopAction(id):null);
         }
         Label(notice ?? "Winning slam animations   /   Plays on your round-winning domino",0,218,840,20,Mint);
+#if DOMINO_RUBIES
         Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
         Label(store?.Busy==true ? "Pending..." : "Buy Rubies",
             156,-279,352,24,Paper,true);
-        ActionButton(home?"Home":"To table",-189,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        const int backX=-189;
+#else
+        const int backX=0;
+#endif
+        ActionButton(home?"Home":"To table",backX,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 }

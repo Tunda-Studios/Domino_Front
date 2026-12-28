@@ -181,7 +181,11 @@ public sealed partial class LocalDominoTable
                 "QUICK MATCH & BLITZ: Public 4-player block rooms with zero bots. Quick Match gives " + FormatDuration(ruleQuickSeconds) + "/turn; Blitz gives " + FormatDuration(ruleBlitzSeconds) + "/turn.",
                 "PRIVATE ROOMS & FRIENDS: Host 2, 3, or 4 player rooms with custom turn timers (" + FormatDuration(minTimer) + " up to " + FormatDuration(maxTimer) + "), copy the room code, or invite friends.",
                 "MY TABLES: Switch between all your active or waiting live rooms anytime from Home or Lobby.",
+#if DOMINO_RUBIES
                 "COINS & RUBIES: Earn Coins from completed rounds (+bonus for wins) and Daily Sign-in. Unlock themes, outfits, and finishers in Shop.",
+#else
+                "COINS: Earn Coins from completed rounds (+bonus for wins) and Daily Sign-in. Unlock themes, outfits, and finishers in Shop.",
+#endif
                 "CUSTOM AVATAR: Signed-in players can customize skin, hair, and outfits in Profile -> Character & clothes; finishers feature your look."
             };
 

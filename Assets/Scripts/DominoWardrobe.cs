@@ -98,7 +98,7 @@ public sealed partial class LocalDominoTable
 
     async void SaveCharacter(int[] look,int price)
     {
-        if(savingLook || loading || Session?.SignedIn!=true)return;
+        if(savingLook || loading || Session?.SignedIn!=true || (price>0 && !CanOffer(gearCurrency)))return;
         var source=Session;
         savingLook=true;
         outfitNote=null;
@@ -108,7 +108,9 @@ public sealed partial class LocalDominoTable
             if(!this || Session!=source)return;
             ReadCharacter(response);
             coins=(int)response["coins"];
+#if DOMINO_RUBIES
             rubies=(int)response["rubies"];
+#endif
             checkout=wardrobeOpen=false;
             Notify(price==0?"Profile saved":"Outfit equipped   /   "+price+" "+gearCurrency+" spent");
         }catch(Exception){
@@ -126,12 +128,18 @@ public sealed partial class LocalDominoTable
 
     void Wardrobe()
     {
+#if DOMINO_RUBIES
         bool premium=gearCurrency=="Rubies";
+#endif
+#if DOMINO_RUBIES
         int balance=premium?rubies:coins;
+#else
+        int balance=coins;
+#endif
         Box("Wardrobe trim",0,0,895,766,Brass);
         Box("Wardrobe",0,0,887,758,Dark);
         Label(checkout?"Confirm outfit":"My character",-170,323,490,38,Paper,true);
-        Label(balance+" "+gearCurrency,260,323,280,28,Gold,true);
+        if (CanOffer(gearCurrency)) Label(balance+" "+gearCurrency,260,323,280,28,Gold,true);
         Box("Dressing room",-258,29,318,488,Velvet);
         Box("Podium",-258,-152,232,25,Dark);
         Character(draft,-258,32,408);
@@ -159,13 +167,14 @@ public sealed partial class LocalDominoTable
                     HomeButton(dir<0?"<":">",250+dir*123,y,60,Velvet,Gold,()=>{
                         if(savingLook || loading)return;
                         int n=Choices[index].Length;
-                        draft[index]=(draft[index]+n+dir)%n;
+                        do { draft[index]=(draft[index]+n+dir)%n; }
+                        while (clothesTab && !CanOffer(gearCurrency) && ClothingPrice(index)>0);
                         outfitNote=null;Draw();
                     });
                 }
             }
         }
-        Label(outfitNote??(total>balance?"Not enough "+gearCurrency+". Choose another outfit.":"Only new clothing costs "+gearCurrency+"."),0,-243,820,22,Mint);
+        Label(outfitNote??(!CanOffer(gearCurrency)?"Choose from your collection.":total>balance?"Not enough "+gearCurrency+". Choose another outfit.":"Only new clothing costs "+gearCurrency+"."),0,-243,820,22,Mint);
         HomeButton(checkout?"Back":"Cancel",-245,-318,245,Velvet,Paper,ExitWardrobe);
         HomeButton(savingLook?"Saving...":total==0?"Save character":(checkout?"Buy & wear   ":"Review   ")+total+" "+gearCurrency,
             154,-318,436,total>balance?Velvet:Gold,total>balance?Mint:Dark,()=>{

@@ -124,19 +124,19 @@ public sealed partial class LocalDominoTable
 
     async void SwitchPlayer()
     {
-        if(Session==null || submitting || Session.Busy || loading || store?.Busy==true)return;
+        if(Session==null || submitting || Session.Busy || loading || CheckoutBusy)return;
         submitting=true;
         try { await Session.Logout(); }
         catch(System.Exception) { roomHint="Could not sign out. Retry when connected.";Draw();return; }
         finally { submitting=false; }
         if(!this)return;
-        store?.Dispose();store=null;
+        CloseCheckout();
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
         walletVersion++; walletReady=loading=false;sets=effects=null;
         expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=false;
         confirm=confirmPlacement=editing=previewTheme=-1;
-        coins=rubies=equipped=equippedPlacement=0;
+        coins=equipped=equippedPlacement=0;
         for(int i=0;i<4;i++) themes[i]=i;
         address=alias="";
         registering=false;
@@ -145,15 +145,15 @@ public sealed partial class LocalDominoTable
 
     void OpenCreateAccount(string prompt=null)
     {
-        if(Session==null || submitting || Session.Busy || loading || store?.Busy==true)return;
+        if(Session==null || submitting || Session.Busy || loading || CheckoutBusy)return;
         if(Session.SignedIn){SwitchPlayer();return;}
-        store?.Dispose();store=null;
+        CloseCheckout();
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
         walletVersion++; walletReady=loading=false; sets=effects=null;
         expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=false;
         confirm=confirmPlacement=editing=previewTheme=-1;
-        coins=rubies=equipped=equippedPlacement=0;
+        coins=equipped=equippedPlacement=0;
         for(int i=0;i<4;i++) themes[i]=i;
         BeginAccount();
         registering=true;

@@ -1,3 +1,4 @@
+#if DOMINO_RUBIES
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -135,3 +136,4 @@ public sealed class RubyStore : IDisposable
         controller.OnStoreDisconnected-=Disconnected;
     }
 }
+#endif

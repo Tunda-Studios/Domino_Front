@@ -378,6 +378,7 @@ public sealed class DominoSession : IDisposable
     public async Task<JObject> Finishers(string action=null,int id=0,int[] seats=null,JObject quote=null,int[] character=null)
     {
         using (var req=new HttpRequestMessage(action==null ? HttpMethod.Get : HttpMethod.Post,
+            // The server uses packs=5 to include all five finisher effects.
             endpoint+"/api/finishers?packs=5"))
         {
             if (action!=null)
@@ -405,6 +406,7 @@ public sealed class DominoSession : IDisposable
         }
     }
 
+#if DOMINO_RUBIES
     public async Task<bool> Redeem(string store,string proof,string productId=null)
     {
         if (!Secure || disposed) return false;
@@ -419,6 +421,7 @@ public sealed class DominoSession : IDisposable
         }
     }
 
+#endif
     public async Task<bool> LeaveRoom()
     {
         if(Busy || disposed || string.IsNullOrEmpty(Id))return false;
