@@ -216,13 +216,11 @@ public sealed partial class LocalDominoTable
     void BuyRubies()
     {
         confirm=-1;
-        if (Session?.SignedIn!=true)
-            notice="Sign in to buy Rubies so purchases stay linked to your account.";
-        else
-        {
-            notice=null;
-            rubyShop=true;
-        }
+        previewTheme=-1;
+        showroom=false;
+        editing=-1;
+        notice=Session?.SignedIn!=true ? "Sign in to buy Rubies so purchases stay linked to your account." : null;
+        rubyShop=true;
         Draw();
     }
 
@@ -249,7 +247,7 @@ public sealed partial class LocalDominoTable
         loading=true;
         notice=null;
         confirm=-1;
-        if ((home || showroom || editing>=0) && !finishing) Draw();
+        if ((home || showroom || editing>=0 || rubyShop) && !finishing) Draw();
         try
         {
             var quote=action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
@@ -328,9 +326,8 @@ public sealed partial class LocalDominoTable
             DailyNotice(action,priorDay);
             if (action=="buyTheme")
             {
-                notice=DominoArt.Titles[id]+" unlocked. Select a seat to use it.";
-                previewTheme=-1;
-
+                notice=DominoArt.Titles[id]+" unlocked! Tap Equip to use it.";
+                previewTheme=id;
             }
             else if(action=="themes") notice="Tiles saved to your profile.";
             else if(action=="daily") notice=null;

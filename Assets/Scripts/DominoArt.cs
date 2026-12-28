@@ -3,7 +3,10 @@ using UnityEngine;
 // Tile faces are drawn once per table, at twice their typical display size.
 public sealed class DominoArt : System.IDisposable
 {
-    public static readonly string[] Titles = {"Ivory","Lagoon","Ember","Orchid","Midnight","Jade","Crimson"};
+    public static readonly string[] Titles = {
+        "Ivory","Lagoon","Ember","Orchid","Midnight","Jade","Crimson",
+        "Mango","Coral","Mahogany","Obsidian","Sapphire","Emerald","Royal Gold"
+    };
     readonly Sprite[,,] faces = new Sprite[Titles.Length,7,7];
     public readonly Sprite Panel;
     public readonly Sprite Felt;
@@ -51,18 +54,27 @@ public sealed class DominoArt : System.IDisposable
     static readonly Color[] Base = {
         Ivory, new Color32(60,226,210,255), new Color32(255,116,75,255),
         new Color32(205,154,255,255), new Color32(35,49,86,255),
-        new Color32(11,97,72,255), new Color32(165,18,57,255)
+        new Color32(11,97,72,255), new Color32(165,18,57,255),
+        new Color32(255,196,54,255), new Color32(244,114,134,255),
+        new Color32(112,54,32,255), new Color32(28,33,42,255),
+        new Color32(24,78,178,255), new Color32(14,132,86,255),
+        new Color32(226,178,58,255)
     };
     static readonly Color[] Trim = {
         new Color32(177,130,62,255), new Color32(11,101,116,255),
         new Color32(162,57,32,255), new Color32(115,55,166,255),
-        new Color32(255,206,101,255), new Color32(164,251,194,255), new Color32(255,193,134,255)
+        new Color32(255,206,101,255), new Color32(164,251,194,255), new Color32(255,193,134,255),
+        new Color32(174,82,22,255), new Color32(255,232,224,255),
+        new Color32(218,162,84,255), new Color32(248,198,82,255),
+        new Color32(198,228,255,255), new Color32(255,212,102,255),
+        new Color32(94,54,14,255)
     };
 
     // One design per set. Hidden tiles never need values or a hand index.
     readonly Sprite[] backs = new Sprite[Titles.Length];
     public Sprite Back(int theme)
     {
+        theme=Mathf.Clamp(theme,0,Titles.Length-1);
         if (backs[theme]) return backs[theme];
         Color trim=Trim[theme], body=Base[theme];
         var back=Draw(128,256,(x,y)=>{
@@ -79,8 +91,15 @@ public sealed class DominoArt : System.IDisposable
                 case 2: line=v-u*.8f; break;                          // Ember chevrons
                 case 3: line=radius+7*Mathf.Cos(6*angle); break;      // Orchid petals
                 case 4: line=radius; break;                           // Midnight rings
-                case 5: line=Mathf.Max(u,v*.54f); break;               // Jade frames
-                default: line=u-v*.55f; break;                        // Crimson facets
+                case 5: line=Mathf.Max(u,v*.54f); break;              // Jade frames
+                case 6: line=u-v*.55f; break;                         // Crimson facets
+                case 7: line=angle*28+radius*.35f; break;             // Mango sunburst
+                case 8: line=u+10*Mathf.Sin(v*.075f); break;          // Coral ripples
+                case 9: line=u+6*Mathf.Sin(v*.045f)+v*.12f; break;    // Mahogany grain
+                case 10: line=Mathf.Abs(u-v*.62f); break;             // Obsidian shards
+                case 11: line=Mathf.Max(u+v*.35f,v*.72f); break;      // Sapphire prism
+                case 12: line=radius+5*Mathf.Cos(8*angle); break;     // Emerald rosette
+                default: line=Mathf.Min(u,v)+radius*.28f; break;      // Royal Gold filigree
             }
             if(Mathf.Repeat(line,22)<4)c=Color.Lerp(c,trim,.54f);
             float diamond=u+v*.61f;
@@ -98,8 +117,11 @@ public sealed class DominoArt : System.IDisposable
 
     public Sprite Face(int top,int bottom,int theme)
     {
+        theme=Mathf.Clamp(theme,0,Titles.Length-1);
         if (faces[theme,top,bottom]) return faces[theme,top,bottom];
-        Color trim = Trim[theme], pip = theme>=5 ? Ivory : theme==4 ? trim : Ink;
+        Color trim = Trim[theme];
+        Color pip = (theme==4 || theme==10 || theme==12) ? trim
+            : (theme<=3 || theme==7 || theme==13) ? Ink : Ivory;
         var face = Draw(128,256,(x,y) => {
             float dx=x-64, dy=y-128;
             float edge = Mathf.Min(64-Mathf.Abs(dx),128-Mathf.Abs(dy));
@@ -131,6 +153,38 @@ public sealed class DominoArt : System.IDisposable
                     break;
                 case 4:
                     if (edge<3 || (edge>6 && edge<8)) c=trim;
+                    break;
+                case 7:
+                    if ((Mathf.Sqrt(dx*dx+dy*dy)+5*Mathf.Sin(x*.09f))%24<2.5f) c=Color.Lerp(c,Color.white,.18f);
+                    break;
+                case 8:
+                    if ((y+5*Mathf.Cos(dx*.11f))%22<2) c=Color.Lerp(c,trim,.22f);
+                    break;
+                case 9:
+                    float grain=x+9*Mathf.Sin(y*.035f+x*.02f);
+                    c=Color.Lerp(c,Ink,.16f*Mathf.Pow(Mathf.Abs(Mathf.Sin(grain*.11f)),5));
+                    if (edge<3) c=trim;
+                    break;
+                case 10:
+                    if ((x+y*.6f)%40<2) c=Color.Lerp(c,trim,.14f);
+                    if (edge<3 || (edge>6 && edge<8)) c=trim;
+                    mark=Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dy))*7;
+                    break;
+                case 11:
+                    if ((x+y)%36<2 || (256+y-x)%36<2) c=Color.Lerp(c,trim,.16f);
+                    if (edge<3) c=trim;
+                    mark=(Mathf.Abs(dx)+Mathf.Abs(dy))*5;
+                    break;
+                case 12:
+                    float emVein=y-.55f*x+8*Mathf.Sin(y*.075f-x*.04f);
+                    c=Color.Lerp(c,trim,.18f*Mathf.Pow(Mathf.Abs(Mathf.Sin(emVein*.06f)),7));
+                    if (edge<3 || (edge>6 && edge<8)) c=trim;
+                    mark=(Mathf.Abs(dx)+Mathf.Abs(dy))*5;
+                    break;
+                case 13:
+                    if ((Mathf.Abs(dx)+y*.7f)%28<2) c=Color.Lerp(c,Color.white,.22f);
+                    if (edge<4 || (edge>7 && edge<9)) c=trim;
+                    mark=Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dy))*7;
                     break;
             }
             if (y<6) c=Color.Lerp(c,trim,.75f);

@@ -32,7 +32,9 @@ public sealed partial class LocalDominoTable
         Box("Shop sign",x,sign,418,96,Brass);
         Box("Inlay",x,sign,410,88,Oak);
         Label("Nia's Domino Shop",x,sign+15,400,34,Paper,true);
-        Label("T I L E S    &    F I N I S H E R S",x,sign-21,395,18,Gold,true);
+        var sub=Label("T I L E S  /  F I N I S H E R S  /  R U B I E S",x,sign-21,395,15,Gold,true);
+        sub.enableAutoSizing=true;
+        sub.fontSizeMin=11;
 
         counter=Node("Merchant counter",narrow ? 0 : 246,narrow ? -227 : 0,0,0);
         Box("Carved counter",0,-5,926,741,Oak);
@@ -40,15 +42,15 @@ public sealed partial class LocalDominoTable
         Box("Display",0,0,906,722,Dark);
         Box("Shelf edge",0,238,840,3,Brass);
 
-        if (rubyShop) Label("Ruby packs",-232,298,390,42,Paper,true);
-        else if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
+        if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
         else
         {
-            Tab("Tile sets",-322,!showroom);
-            Tab("FX packs",-118,showroom);
+            Tab("Tiles",-355,134,!showroom && !rubyShop,0);
+            Tab("Finishers",-213,134,showroom && !rubyShop,1);
+            Tab("Rubies",-71,134,rubyShop,2,new Color32(116,26,56,255));
         }
-        Balance(false,103,coins);
-        Balance(true,311,rubies);
+        Balance(false,118,coins);
+        Balance(true,310,rubies);
         if (rubyShop) RubyShop();
         else if (confirm>=0) PurchaseReview();
         else if (showroom) ShowFx();
@@ -57,45 +59,53 @@ public sealed partial class LocalDominoTable
 
     void Balance(bool premium,float x,int value)
     {
-        Box("Balance",x,298,195,58,Velvet);
+        var pill=Box("Balance",x,298,178,58,Velvet);
+        if (premium) Click(pill,()=>OpenShopTab(2));
         if (premium)
         {
-            var gem=Box("Ruby",x-64,298,23,23,new Color32(236,38,92,255));
+            var gem=Box("Ruby",x-58,298,23,23,new Color32(236,38,92,255));
             gem.sprite=null;
             gem.rectTransform.localRotation=Quaternion.Euler(0,0,45);
-            var glint=Box("Facet",x-64,303,11,11,new Color32(255,162,174,255));
+            var glint=Box("Facet",x-58,303,11,11,new Color32(255,162,174,255));
             glint.sprite=null;
             glint.rectTransform.localRotation=gem.rectTransform.localRotation;
         }
         else
         {
-            Box("Coin",x-64,298,33,33,Brass);
-            Box("Mint",x-64,300,26,26,Gold);
-            Label("C",x-64,300,24,17,Oak,true);
+            Box("Coin",x-58,298,33,33,Brass);
+            Box("Mint",x-58,300,26,26,Gold);
+            Label("C",x-58,300,24,17,Oak,true);
         }
-        Label(Session==null ? "Offline" : loading ? "..." : walletReady ?
-            value+(premium ? " Rubies" : " Coins") : "Unavailable",x+17,298,147,22,Paper,true);
+        var amount=Label(Session==null ? "Offline" : loading ? "..." : walletReady ?
+            value+(premium ? " Rubies" : " Coins") : "Unavailable",x+18,298,134,21,Paper,true);
+        amount.enableAutoSizing=true;
+        amount.fontSizeMin=14;
     }
 
-    void Tab(string title,float x,bool active)
+    void OpenShopTab(int tab)
     {
-        var button=Box(title,x,298,191,58,active ? Gold : Velvet);
-        Label(title,x,298,188,26,active ? Dark : Paper,true);
+        if (loading) return;
+        if (editing>=0 && Session==null)
+        {
+            PlayerPrefs.SetString(ThemeKey,string.Join(",",themes));
+            PlayerPrefs.Save();
+        }
+        showroom=tab==1;
+        rubyShop=tab==2;
+        editing=tab==0 ? 0 : -1;
+        previewTheme=confirm=-1;
+        notice=null;
+        Draw();
+    }
+
+    void Tab(string title,float x,float width,bool active,int target,Color? inactiveFill=null)
+    {
+        var button=Box(title,x,298,width,58,active ? Gold : (inactiveFill ?? Velvet));
+        var lbl=Label(title,x,298,width-8,23,active ? Dark : Paper,true);
+        lbl.enableAutoSizing=true;
+        lbl.fontSizeMin=16;
         if (active) return;
-        Click(button,()=>{
-            if (loading) return;
-            if (editing>=0 && Session==null)
-            {
-                PlayerPrefs.SetString(ThemeKey,string.Concat(themes));
-                PlayerPrefs.Save();
-            }
-            showroom=!showroom;
-            rubyShop=false;
-            editing=showroom ? -1 : 0;
-            previewTheme=confirm=-1;
-            notice=null;
-            Draw();
-        });
+        Click(button,()=>OpenShopTab(target));
     }
 
     void PurchaseReview()
@@ -243,6 +253,6 @@ public sealed partial class LocalDominoTable
         var noteLabel=Label(info,0,grid ? -224 : -205,840,grid ? 19 : 20,Mint);
         noteLabel.enableAutoSizing=true;
         noteLabel.fontSizeMin=13;
-        ActionButton("Back",0,grid ? -296 : -284,()=>{rubyShop=false;notice=null;Draw();});
+        ActionButton(home ? "Home" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;editing=-1;notice=null;Resume();});
     }
 }

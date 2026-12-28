@@ -74,11 +74,12 @@ jobs:
           fi
 
       - name: Cache Unity Library
-        if: github.run_attempt == 1
         uses: actions/cache@v4
         with:
           path: Library
           key: Unity-Library-iOS-v2-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Unity-Library-iOS-v2-
 
       - name: Build Unity iOS Xcode project
         uses: game-ci/unity-builder@v4

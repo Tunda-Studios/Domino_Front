@@ -77,16 +77,29 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     int? roundPaid,winPaid;
     Newtonsoft.Json.Linq.JArray sets,effects;
     bool Visible(Newtonsoft.Json.Linq.JArray entries,int id)=>Session==null || entries!=null && id<entries.Count && (bool)entries[id]["enabled"];
-    int Owner(int id)=>multiplayer ? (themes[0]==id?0:-1) : System.Array.IndexOf(themes,id);
+    int Owner(int id)=>themes[0]==id ? 0 : -1;
     bool Owns(int id) => System.Array.IndexOf(unlocked,id)>=0;
 
     void LoadThemes()
     {
         string saved = PlayerPrefs.GetString(ThemeKey,"");
-        if (saved.Length != themes.Length) return;
-        for (int i=0;i<saved.Length;i++)
-            if (saved[i]<'0' || !Owns(saved[i]-'0') || saved.IndexOf(saved[i])!=i) return;
-        for (int i=0;i<themes.Length;i++) themes[i]=saved[i]-'0';
+        if (string.IsNullOrEmpty(saved)) return;
+        int[] parsed=new int[themes.Length];
+        if (saved.Contains(","))
+        {
+            var parts=saved.Split(',');
+            if (parts.Length!=themes.Length) return;
+            for (int i=0;i<parts.Length;i++)
+                if (!int.TryParse(parts[i],out parsed[i]) || parsed[i]<0 || parsed[i]>=DominoArt.Titles.Length || !Owns(parsed[i])) return;
+        }
+        else
+        {
+            if (saved.Length!=themes.Length) return;
+            for (int i=0;i<saved.Length;i++)
+                if (saved[i]<'0' || saved[i]>'9' || !Owns(saved[i]-'0') || saved.IndexOf(saved[i])!=i) return;
+            for (int i=0;i<themes.Length;i++) parsed[i]=saved[i]-'0';
+        }
+        for (int i=0;i<themes.Length;i++) themes[i]=parsed[i];
     }
 
     void Assign(int theme)
@@ -98,13 +111,27 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             Draw();
             return;
         }
-        int other = Owner(theme);
-        if (other>=0) themes[other]=themes[editing];
-        themes[editing]=theme;
-        if(Session!=null) {
-            if(multiplayer) practiceSeats[0]=theme;
-            else themes.CopyTo(practiceSeats,0);
-            Wallet("themes");
+        themes[0]=theme;
+        practiceSeats[0]=theme;
+        for (int bot=1;bot<4;bot++)
+        {
+            if (practiceSeats[bot]!=theme) continue;
+            for (int alt=0;alt<5;alt++)
+            {
+                if (System.Array.IndexOf(practiceSeats,alt)<0)
+                {
+                    practiceSeats[bot]=alt;
+                    break;
+                }
+            }
+        }
+        if (!multiplayer)
+            for (int bot=1;bot<4;bot++) themes[bot]=practiceSeats[bot];
+        if (Session!=null) Wallet("themes");
+        else
+        {
+            PlayerPrefs.SetString(ThemeKey,string.Join(",",themes));
+            PlayerPrefs.Save();
         }
         Draw();
     }
@@ -114,7 +141,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (rubyShop) { rubyShop=false; notice=null; Draw(); return; }
         if (previewTheme>=0) { previewTheme=-1; confirm=-1; notice=null; Draw(); return; }
         if(loading)return;
-        if(Session==null){ PlayerPrefs.SetString(ThemeKey,string.Concat(themes)); PlayerPrefs.Save(); }
+        if(Session==null){ PlayerPrefs.SetString(ThemeKey,string.Join(",",themes)); PlayerPrefs.Save(); }
         editing=-1;
         nextMove=Time.unscaledTime+1;
         Draw();
@@ -123,32 +150,33 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     void ThemeMenu()
     {
         if (previewTheme>=0) { ThemePreview(); return; }
-        Label(multiplayer?"Equip your own tiles":"Who are you shopping for?",0,211,850,24,Mint);
-        for (int seat=0;seat<(multiplayer?1:4);seat++)
-        {
-            int id=seat;
-            float x=multiplayer?0:(id-1.5f)*202;
-            bool active=id==editing;
-            Click(Box("Seat "+Names[id],x,122,188,92,active ? Gold : new Color32(27,73,77,255)),
-                ()=>{ editing=id; Draw(); });
-            Label(Names[id],x,139,180,28,active ? Dark : Paper,true);
-            Label(DominoArt.Titles[themes[id]],x,104,180,23,active ? Dark : Mint);
-        }
+        Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,212,850,23,Mint);
+        var visible=new System.Collections.Generic.List<int>();
         for (int theme=0;theme<DominoArt.Titles.Length;theme++)
+            if (Visible(sets,theme)) visible.Add(theme);
+        int cols=7;
+        float stepX=122f, cardW=112f, cardH=196f;
+        for (int index=0;index<visible.Count;index++)
         {
-            if(!Visible(sets,theme))continue;
-            int id=theme;
-            float x=(id-3)*124;
-            int owner=Owner(id);
-            bool active=editing==owner;
-            if (active) Box("Selection",x,-85,122,264,Gold);
-            Click(Box("Pick "+DominoArt.Titles[id],x,-85,114,256,new Color32(20,61,66,255)),()=>{if(!loading && (Session==null || walletReady))OpenSample(id);});
-            Box("Sample",x,-49,68,136,Color.white,art.Face(5,3,id));
-            Label(DominoArt.Titles[id],x,-143,114,22,Paper,true);
-            string caption=Owns(id) ? (owner<0 ? "Available" : Names[owner]) : ThemeCost(id);
-            Label(caption,x,-181,112,19,active || !Owns(id) ? Gold : Mint);
+            int id=visible[index];
+            int row=index/cols, col=index%cols;
+            int inRow=row==0 ? Mathf.Min(cols,visible.Count) : Mathf.Min(cols,visible.Count-row*cols);
+            float x=(col-(inRow-1)*.5f)*stepX;
+            float cy=row==0 ? 96f : -112f;
+            bool equippedHere=themes[0]==id;
+            if (equippedHere) Box("Selection",x,cy,cardW+6,cardH+6,Gold);
+            Click(Box("Pick "+DominoArt.Titles[id],x,cy,cardW,cardH,new Color32(20,61,66,255)),
+                ()=>{if(!loading && (Session==null || walletReady))OpenSample(id);});
+            Box("Sample",x,cy+26,54,108,Color.white,art.Face(5,3,id));
+            var title=Label(DominoArt.Titles[id],x,cy-44,cardW-8,18,Paper,true);
+            title.enableAutoSizing=true;
+            title.fontSizeMin=12;
+            string caption=equippedHere ? "Equipped" : Owns(id) ? "Owned" : ThemeCost(id);
+            var cap=Label(caption,x,cy-74,cardW-8,16,equippedHere || !Owns(id) ? Gold : Mint,equippedHere);
+            cap.enableAutoSizing=true;
+            cap.fontSizeMin=11;
         }
-        Label(notice ?? "Preview any theme for free. Tap a tile to see it in play.",0,-246,840,21,Mint);
+        Label(notice ?? "Preview any theme for free. Tap a tile to see it in play.",0,-242,840,21,Mint);
         ActionButton(home?"Home":"To table",0,-301,Resume);
     }
 
@@ -188,17 +216,17 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             });
             Label(step<0 ? "<" : ">",step*355,53,80,43,Paper,true);
         }
-        int other=Owner(id);
+        bool equippedHere=themes[0]==id;
         bool available=Owns(id);
-        string status=other==editing ? "Equipped by "+Names[editing] :
-            other>=0 ? "Swap the themes of "+Names[editing]+" and "+Names[other] :
-            available ? "Available for "+Names[editing] : "Unlock for all four seats for "+ThemeCost(id)+".";
+        string status=equippedHere ? "Equipped on your tiles" :
+            available ? "In your collection — tap Equip to use" :
+            "Unlock for your collection — "+ThemeCost(id);
         Label(notice ?? status,0,-153,850,23,Mint);
         ActionButton("Back",-152,-252,()=>{if (!loading) Resume();});
         if (available)
         {
-            ActionButton(other==editing ? "Equipped" : other>=0 ? "Swap" : "Equip",152,-252,()=>{
-                if(loading)return;
+            ActionButton(equippedHere ? "Equipped" : "Equip",152,-252,()=>{
+                if(loading || equippedHere)return;
                 previewTheme=-1;
                 Assign(id);
             });
@@ -385,7 +413,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 " played "+t["left"]+" : "+t["right"]);
         }
         nextMove = Time.unscaledTime+.65f;
-        if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
+        if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
         else Draw();
     }
 
@@ -455,7 +483,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(accountScreen || submitting || HasRecap)return;
         FriendsTick();
         if(home){
-            if(!loading && !showroom && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
+            if(!loading && !showroom && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
                 resetTime=0;Wallet();
             }
             return;
@@ -468,7 +496,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (Session.Live!=wasLive) { wasLive=Session.Live; Draw(); }
             if (Session.Busy || Game==null) return;
         }
-        if (dealing || editing>=0 || showroom || multiplayer || rooms) return;
+        if (dealing || editing>=0 || showroom || rubyShop || multiplayer || rooms) return;
         if (!Game.Finished && Game.Turn != 0 && Time.unscaledTime >= nextMove)
         {
             if (Session!=null) { Session.Request("bot"); return; }
@@ -583,14 +611,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(friendsOpen){FriendsScreen();return;}
         if(home){
             if(!finishing){
-                if(showroom || editing>=0) Merchant(); else HomeScreen();
+                if(showroom || editing>=0 || rubyShop) Merchant(); else HomeScreen();
             }
             return;
         }
         if (rooms || waiting || expired) { Rooms(); return; }
         if (Game==null) { Label("Connecting to server...",0,0,w-40,34,Paper,true); return; }
-        if (!finishing && (showroom || editing>=0)) { Merchant(); return; }
-        if (showroom) return;
+        if (!finishing && (showroom || editing>=0 || rubyShop)) { Merchant(); return; }
+        if (showroom || rubyShop) return;
         float top = h/2;
         Box("Header",0,top-38,w+60,76,Dark);
         Box("Emblem",50-w/2,top-38,25,50,Color.white,art.Face(2,3,themes[0])).rectTransform.localRotation = Quaternion.Euler(0,0,15);
