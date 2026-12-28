@@ -486,6 +486,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 #endif
         gameEndpoint=endpoint;
         BeginAccount();
+        RestoreAdPrivacy();
     }
 
     void OnDestroy() { ClearToast(); CloseChat(); store?.Dispose(); Session?.Dispose(); art?.Dispose(); }

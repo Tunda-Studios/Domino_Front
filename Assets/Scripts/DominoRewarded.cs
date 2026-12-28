@@ -14,7 +14,12 @@ public sealed partial class LocalDominoTable
         public string ios = "";
     }
 
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    static extern int DominoHasStoreReceipt();
+#endif
     bool rewardBusy, privacyRequired;
+    Task<bool> consentUpdate;
     string rewardMessage;
     DominoSession rewardOwner;
     static Task adsInitialization;
@@ -29,6 +34,10 @@ public sealed partial class LocalDominoTable
         bool ios=Application.platform==RuntimePlatform.IPhonePlayer;
         preview=Debug.isDebugBuild;
         if (preview) return ios?"ca-app-pub-3940256099942544/1712485313":"ca-app-pub-3940256099942544/5224354917";
+#if UNITY_IOS && !UNITY_EDITOR
+        // A TestFlight or missing receipt must never enable live requests.
+        if (DominoHasStoreReceipt()!=1) return null;
+#endif
         var asset=Resources.Load<TextAsset>("RewardUnits");
         if (!asset) return null;
         RewardUnits config;
@@ -48,7 +57,7 @@ public sealed partial class LocalDominoTable
         float width=privacyRequired?282:414;
         float left=privacyRequired?x-66:x;
         var button=Box("Optional reward",left,y,width,68,rewardBusy?Brass:Gold);
-        if (!rewardBusy) Click(button,()=>WatchReward(false));
+        if (!rewardBusy) Click(button,WatchReward);
         Label(rewardBusy?"Please wait…":preview?"Preview test ad":"Watch ad • +15 Coins",left,y+11,width-10,23,Dark,true);
         var caption=Label(rewardMessage??(preview?"Test only • no Coins":"5 per day • resets 00:00 UTC"),left,y-15,width-10,17,Dark,true);
         caption.enableAutoSizing=true;
@@ -57,7 +66,7 @@ public sealed partial class LocalDominoTable
         {
             var privacy=Box("Ad privacy",x+144,y,126,68,Velvet);
             Label("Ad privacy",x+144,y,122,19,Paper,true);
-            if (!rewardBusy) Click(privacy,()=>WatchReward(true));
+            if (!rewardBusy) Click(privacy,OpenAdPrivacy);
         }
     }
 
@@ -67,19 +76,54 @@ public sealed partial class LocalDominoTable
         return await task;
     }
 
-    async Task<bool> ConsentForReward(DominoSession owner,bool privacy)
+    async void RestoreAdPrivacy()
     {
-        bool asked=false;
-        var result=new TaskCompletionSource<FormError>();
-        if (privacy) ConsentForm.ShowPrivacyOptionsForm(e=>result.TrySetResult(e));
-        else
+        if (!Application.isMobilePlatform || RewardUnit(out _)==null) return;
+        consentUpdate=RefreshAdPrivacy();
+        await consentUpdate;
+        if (this && (profileOpen || InRewardShop(Session))) Draw();
+    }
+
+    async Task<bool> RefreshAdPrivacy()
+    {
+        try
         {
-            ConsentInformation.Update(new ConsentRequestParameters(),e=>result.TrySetResult(e));
-            if (await AwaitAd(result.Task)!=null || !InRewardShop(owner)) return false;
-            asked=ConsentInformation.ConsentStatus==ConsentStatus.Required;
-            result=new TaskCompletionSource<FormError>();
-            ConsentForm.LoadAndShowConsentFormIfRequired(e=>result.TrySetResult(e));
+            var updated=new TaskCompletionSource<FormError>();
+            ConsentInformation.Update(new ConsentRequestParameters(),e=>updated.TrySetResult(e));
+            var error=await AwaitAd(updated.Task);
+            privacyRequired=ConsentInformation.PrivacyOptionsRequirementStatus==PrivacyOptionsRequirementStatus.Required;
+            return error==null;
         }
+        catch (Exception) { return false; }
+    }
+
+    async void OpenAdPrivacy()
+    {
+        if (rewardBusy || !privacyRequired || !(profileOpen || InRewardShop(Session))) return;
+        rewardBusy=true;
+        try
+        {
+            var closed=new TaskCompletionSource<FormError>();
+            ConsentForm.ShowPrivacyOptionsForm(e=>closed.TrySetResult(e));
+            if (await AwaitAd(closed.Task,180)!=null) throw new InvalidOperationException();
+            privacyRequired=ConsentInformation.PrivacyOptionsRequirementStatus==PrivacyOptionsRequirementStatus.Required;
+        }
+        catch (Exception) { if (this) Notify("Privacy options unavailable. Please try again."); }
+        finally
+        {
+            rewardBusy=false;
+            if (this && (profileOpen || InRewardShop(Session))) Draw();
+        }
+    }
+
+    async Task<bool> ConsentForReward(DominoSession owner)
+    {
+        if (consentUpdate==null || (consentUpdate.IsCompleted && !consentUpdate.Result))
+            consentUpdate=RefreshAdPrivacy();
+        if (!await consentUpdate || !InRewardShop(owner)) return false;
+        bool asked=ConsentInformation.ConsentStatus==ConsentStatus.Required;
+        var result=new TaskCompletionSource<FormError>();
+        ConsentForm.LoadAndShowConsentFormIfRequired(e=>result.TrySetResult(e));
         var error=await AwaitAd(result.Task,180);
         privacyRequired=ConsentInformation.PrivacyOptionsRequirementStatus==PrivacyOptionsRequirementStatus.Required;
         // Never start an ad as a side effect of closing a consent or privacy form.
@@ -95,7 +139,7 @@ public sealed partial class LocalDominoTable
         if (!await AwaitAd(initialized.Task)) throw new InvalidOperationException();
     }
 
-    async void WatchReward(bool privacy)
+    async void WatchReward()
     {
         var owner=Session;
         if (rewardBusy || !InRewardShop(owner)) return;
@@ -105,8 +149,8 @@ public sealed partial class LocalDominoTable
         RewardedAd ad=null;
         try
         {
-            if (!await ConsentForReward(owner,privacy)) { rewardMessage??="Ads unavailable"; return; }
-            if (privacy || !InRewardShop(owner)) return;
+            if (!await ConsentForReward(owner)) { rewardMessage??="Ads unavailable"; return; }
+            if (!InRewardShop(owner)) return;
             var unit=RewardUnit(out bool preview);
             if (unit==null) return;
             string ticket=null;

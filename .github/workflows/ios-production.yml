@@ -8,6 +8,10 @@ on:
         required: true
   workflow_dispatch:
     inputs:
+      store_ads_artifact:
+        description: Build a store-only artifact with live rewarded ads (disable automatic upload)
+        type: boolean
+        default: false
       submit_to_app_store:
         description: Upload the finished IPA to TestFlight / App Store Connect
         required: true
@@ -42,6 +46,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      - name: Reject live ads for testing or automatic uploads
+        if: ${{ inputs.store_ads_artifact && (inputs.submit_to_app_store) }}
+        run: |
+          echo "::error::Live ads require an artifact-only store build with uploads disabled. Android must target production."
+          exit 1
+
+      - name: Enable live rewarded ads for this store artifact only
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.store_ads_artifact }}
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          path = pathlib.Path("Assets/Resources/RewardUnits.json")
+          config = json.loads(path.read_text())
+          if not config.get("ios"):
+              raise SystemExit("Missing rewarded unit ID")
+          config["production"] = True
+          path.write_text(json.dumps(config, indent=2))
+          PY
 
       - name: Verify required secrets and inputs
         env:

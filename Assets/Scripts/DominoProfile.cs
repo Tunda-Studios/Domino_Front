@@ -199,12 +199,19 @@ public sealed partial class LocalDominoTable
             });
         else
             Label("Solo saves here",-266,-336,204,21,Mint);
-        var priv=Box("Profile privacy",-54,-336,112,50,Velvet);
+        float privacyX=privacyRequired ? -86 : -54;
+        float termsX=privacyRequired ? -8 : 64;
+        if (privacyRequired)
+        {
+            Click(Box("Ad privacy",85,-336,98,50,Velvet),OpenAdPrivacy);
+            Label("Ad privacy",85,-336,96,17,Mint,true);
+        }
+        var priv=Box("Profile privacy",privacyX,-336,privacyRequired?76:112,50,Velvet);
         Click(priv,()=>Application.OpenURL(Session.LegalUrl("/privacy")));
-        Label("Privacy",-54,-336,104,20,Mint,true);
-        var terms=Box("Profile terms",64,-336,112,50,Velvet);
+        Label("Privacy",privacyX,-336,74,privacyRequired?17:20,Mint,true);
+        var terms=Box("Profile terms",termsX,-336,privacyRequired?72:112,50,Velvet);
         Click(terms,()=>Application.OpenURL(Session.LegalUrl("/terms")));
-        Label("Terms",64,-336,104,20,Mint,true);
+        Label("Terms",termsX,-336,70,privacyRequired?17:20,Mint,true);
         HomeButton(Session.SignedIn?"Sign out":"Sign in",254,-336,222,Gold,Dark,()=>{
             if(loading || submitting)return;
             if(savingLook)return;
