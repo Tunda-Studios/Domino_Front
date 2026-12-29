@@ -23,6 +23,8 @@ public sealed partial class LocalDominoTable
     string rewardMessage;
     DominoSession rewardOwner;
     static Task adsInitialization;
+    static bool rewardUnitResolved;
+    static string cachedRewardUnit;
 
     bool InRewardShop(DominoSession owner) =>
         this && home && !multiplayer && !waiting && !finishing && !accountScreen &&
@@ -34,19 +36,21 @@ public sealed partial class LocalDominoTable
         bool ios=Application.platform==RuntimePlatform.IPhonePlayer;
         preview=Debug.isDebugBuild;
         if (preview) return ios?"ca-app-pub-3940256099942544/1712485313":"ca-app-pub-3940256099942544/5224354917";
+        if (rewardUnitResolved) return cachedRewardUnit;
+        rewardUnitResolved=true;
 #if UNITY_IOS && !UNITY_EDITOR
         // A TestFlight or missing receipt must never enable live requests.
-        if (DominoHasStoreReceipt()!=1) return null;
+        if (DominoHasStoreReceipt()!=1) return cachedRewardUnit=null;
 #endif
         var asset=Resources.Load<TextAsset>("RewardUnits");
-        if (!asset) return null;
+        if (!asset) return cachedRewardUnit=null;
         RewardUnits config;
         try { config=JsonUtility.FromJson<RewardUnits>(asset.text); }
-        catch (ArgumentException) { return null; }
-        if (config==null || !config.production) return null;
+        catch (ArgumentException) { return cachedRewardUnit=null; }
+        if (config==null || !config.production) return cachedRewardUnit=null;
         var unit=ios?config.ios:config.android;
-        if (string.IsNullOrEmpty(unit) || unit.StartsWith("ca-app-pub-3940256099942544/")) return null;
-        return System.Text.RegularExpressions.Regex.IsMatch(unit,@"^ca-app-pub-[0-9]{16}/[0-9]{10}$") ? unit : null;
+        if (string.IsNullOrEmpty(unit) || unit.StartsWith("ca-app-pub-3940256099942544/")) return cachedRewardUnit=null;
+        return cachedRewardUnit=System.Text.RegularExpressions.Regex.IsMatch(unit,@"^ca-app-pub-[0-9]{16}/[0-9]{10}$") ? unit : null;
     }
 
     void RewardOffer(float x,float y)

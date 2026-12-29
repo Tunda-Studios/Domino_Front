@@ -35,8 +35,9 @@ public sealed partial class LocalDominoTable
             CloseChat();
             return;
         }
-        chatPanel.localScale=root.localScale;
-        chatPanel.anchoredPosition=new Vector2(lastSafeArea.center.x,lastSafeArea.center.y+(keyboardTarget==chatPanel?keyboardOffsetY:0f));
+        if(chatPanel.localScale!=root.localScale) chatPanel.localScale=root.localScale;
+        var nextPos=new Vector2(lastSafeArea.center.x,lastSafeArea.center.y+(keyboardTarget==chatPanel?keyboardOffsetY:0f));
+        if(chatPanel.anchoredPosition!=nextPos) chatPanel.anchoredPosition=nextPos;
 
         if(!sending && !reading && Time.unscaledTime>=nextChat) FetchChat();
     }

@@ -25,8 +25,15 @@ public sealed class DominoCrowd : MaskableGraphic
         Triangle(a-n,a+n,b+n,col);Triangle(a-n,b+n,b-n,col);
     }
     void Oval(Vector2 p,float w,float h,Color col){
-        Vector2 At(int i)=>p+Vector2.Scale(Dir(i*Mathf.PI/10),new Vector2(w,h));
-        for(int i=0;i<20;i++)Triangle(p,At(i),At(i+1),col);
+        const int segs=20;
+        int center=mesh.currentVertCount;
+        mesh.AddVert(p,col,Vector2.zero);
+        for(int i=0;i<segs;i++){
+            float a=i*Mathf.PI/10f;
+            mesh.AddVert(new Vector2(p.x+w*Mathf.Cos(a),p.y+h*Mathf.Sin(a)),col,Vector2.zero);
+        }
+        for(int i=0;i<segs;i++)
+            mesh.AddTriangle(center,center+1+i,center+1+(i+1)%segs);
     }
     void Person(int i)
     {

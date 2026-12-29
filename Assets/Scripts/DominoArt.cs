@@ -17,15 +17,17 @@ public sealed class DominoArt : System.IDisposable
     public DominoArt()
     {
         Glow = Draw(128,128,(x,y)=>{
-            float r=new Vector2(x-64,y-64).magnitude/64;
-            float a=Mathf.Clamp01((1-r)*1.95f);
+            float dx=x-64f, dy=y-64f;
+            float r=Mathf.Sqrt(dx*dx+dy*dy)/64f;
+            float a=Mathf.Clamp01((1f-r)*1.95f);
             return new Color(1,1,1,a*a);
-        });
-        Panel = Draw(48,48,(x,y) => Rounded(Color.white,x,y,48,48,19),20);
-        Felt = Draw(512,512,(x,y) => {
-            float d = new Vector2(x-256,y-256).magnitude/350f;
+        },0,false);
+        Panel = Draw(48,48,(x,y) => Rounded(Color.white,x,y,48,48,19),20,false);
+        Felt = Draw(128,128,(x,y) => {
+            float dx=x-64f, dy=y-64f;
+            float d = Mathf.Sqrt(dx*dx+dy*dy)/87.5f;
             return Color.Lerp(new Color32(23,101,91,255),new Color32(6,43,47,255),d);
-        });
+        },0,false);
     }
 
     static Color Rounded(Color c,float x,float y,int w,int h,float r)
@@ -36,16 +38,21 @@ public sealed class DominoArt : System.IDisposable
         return c;
     }
 
-    static Sprite Draw(int w,int h,System.Func<float,float,Color> pixel,int border=0)
+    static Sprite BuildSprite(int w,int h,Color32[] colors,int border=0,bool mipChain=false)
     {
-        var texture = new Texture2D(w,h,TextureFormat.RGBA32,true) { wrapMode=TextureWrapMode.Clamp };
+        var texture = new Texture2D(w,h,TextureFormat.RGBA32,mipChain) { wrapMode=TextureWrapMode.Clamp };
+        texture.SetPixels32(colors);
+        texture.Apply(mipChain,true);
+        return Sprite.Create(texture,new Rect(0,0,w,h),Vector2.one*.5f,100,0,
+            SpriteMeshType.FullRect,Vector4.one*border);
+    }
+
+    static Sprite Draw(int w,int h,System.Func<float,float,Color> pixel,int border=0,bool mipChain=false)
+    {
         var colors = new Color32[w*h];
         for (int y=0;y<h;y++)
             for (int x=0;x<w;x++) colors[y*w+x] = pixel(x+.5f,y+.5f);
-        texture.SetPixels32(colors);
-        texture.Apply(true,true);
-        return Sprite.Create(texture,new Rect(0,0,w,h),Vector2.one*.5f,100,0,
-            SpriteMeshType.FullRect,Vector4.one*border);
+        return BuildSprite(w,h,colors,border,mipChain);
     }
 
     // Each pip is on a 3 by 3 grid, indexed from the lower left.
@@ -77,40 +84,54 @@ public sealed class DominoArt : System.IDisposable
         theme=Mathf.Clamp(theme,0,Titles.Length-1);
         if (backs[theme]) return backs[theme];
         Color trim=Trim[theme], body=Base[theme];
-        var back=Draw(128,256,(x,y)=>{
-            float u=Mathf.Abs(x-64), v=Mathf.Abs(y-128);
-            float edge=Mathf.Min(64-u,128-v);
-            float radius=Mathf.Sqrt(u*u+v*v);
-            float angle=Mathf.Atan2(v,u);
-            Color c=Color.Lerp(body,Ink,.10f+.22f*(1-y/256));
-            float line;
-            switch(theme)
+        Color bodyDark52=Color.Lerp(body,Ink,.52f), bodyDark58=Color.Lerp(body,Ink,.58f);
+        int crestFreq=4+2*(theme%4);
+        var colors=new Color32[128*256];
+        for (int y=0;y<256;y++)
+        {
+            float fy=y+.5f;
+            float v=Mathf.Abs(fy-128f);
+            float edgeY=128f-v;
+            Color rowColor=Color.Lerp(body,Ink,.10f+.22f*(1f-fy/256f));
+            int rowOffset=y*128;
+            for (int x=0;x<128;x++)
             {
-                case 0: line=u+v; break;                              // Ivory lattice
-                case 1: line=v+9*Mathf.Cos(u*.087f); break;           // Lagoon waves
-                case 2: line=v-u*.8f; break;                          // Ember chevrons
-                case 3: line=radius+7*Mathf.Cos(6*angle); break;      // Orchid petals
-                case 4: line=radius; break;                           // Midnight rings
-                case 5: line=Mathf.Max(u,v*.54f); break;              // Jade frames
-                case 6: line=u-v*.55f; break;                         // Crimson facets
-                case 7: line=angle*28+radius*.35f; break;             // Mango sunburst
-                case 8: line=u+10*Mathf.Sin(v*.075f); break;          // Coral ripples
-                case 9: line=u+6*Mathf.Sin(v*.045f)+v*.12f; break;    // Mahogany grain
-                case 10: line=Mathf.Abs(u-v*.62f); break;             // Obsidian shards
-                case 11: line=Mathf.Max(u+v*.35f,v*.72f); break;      // Sapphire prism
-                case 12: line=radius+5*Mathf.Cos(8*angle); break;     // Emerald rosette
-                default: line=Mathf.Min(u,v)+radius*.28f; break;      // Royal Gold filigree
+                float fx=x+.5f;
+                float u=Mathf.Abs(fx-64f);
+                float edge=Mathf.Min(64f-u,edgeY);
+                float radius=Mathf.Sqrt(u*u+v*v);
+                float angle=Mathf.Atan2(v,u);
+                Color c=rowColor;
+                float line;
+                switch(theme)
+                {
+                    case 0: line=u+v; break;                              // Ivory lattice
+                    case 1: line=v+9f*Mathf.Cos(u*.087f); break;          // Lagoon waves
+                    case 2: line=v-u*.8f; break;                          // Ember chevrons
+                    case 3: line=radius+7f*Mathf.Cos(6f*angle); break;    // Orchid petals
+                    case 4: line=radius; break;                           // Midnight rings
+                    case 5: line=Mathf.Max(u,v*.54f); break;              // Jade frames
+                    case 6: line=u-v*.55f; break;                         // Crimson facets
+                    case 7: line=angle*28f+radius*.35f; break;            // Mango sunburst
+                    case 8: line=u+10f*Mathf.Sin(v*.075f); break;         // Coral ripples
+                    case 9: line=u+6f*Mathf.Sin(v*.045f)+v*.12f; break;   // Mahogany grain
+                    case 10: line=Mathf.Abs(u-v*.62f); break;             // Obsidian shards
+                    case 11: line=Mathf.Max(u+v*.35f,v*.72f); break;      // Sapphire prism
+                    case 12: line=radius+5f*Mathf.Cos(8f*angle); break;   // Emerald rosette
+                    default: line=Mathf.Min(u,v)+radius*.28f; break;      // Royal Gold filigree
+                }
+                if(Mathf.Repeat(line,22f)<4f)c=Color.Lerp(c,trim,.54f);
+                float diamond=u+v*.61f;
+                if(diamond<48f)c=diamond>43f?trim:bodyDark52;
+                float crest=20f+8f*Mathf.Cos(crestFreq*angle);
+                if(radius<crest)c=trim;
+                if(u+v*.66f<9f)c=body;
+                if(u+Mathf.Abs(v-95f)<10f)c=trim;
+                if(edge<13f)c=edge<4f?bodyDark58:edge<9f?trim:body;
+                colors[rowOffset+x]=Rounded(c,fx,fy,128,256,14f);
             }
-            if(Mathf.Repeat(line,22)<4)c=Color.Lerp(c,trim,.54f);
-            float diamond=u+v*.61f;
-            if(diamond<48)c=diamond>43?trim:Color.Lerp(body,Ink,.52f);
-            float crest=20+8*Mathf.Cos((4+2*(theme%4))*angle);
-            if(radius<crest)c=trim;
-            if(u+v*.66f<9)c=body;
-            if(u+Mathf.Abs(v-95)<10)c=trim;
-            if(edge<13)c=edge<4?Color.Lerp(body,Ink,.58f):edge<9?trim:body;
-            return Rounded(c,x,y,128,256,14);
-        });
+        }
+        var back=BuildSprite(128,256,colors,0,false);
         back.name=Titles[theme]+" back";
         return backs[theme]=back;
     }
@@ -120,85 +141,104 @@ public sealed class DominoArt : System.IDisposable
         theme=Mathf.Clamp(theme,0,Titles.Length-1);
         if (faces[theme,top,bottom]) return faces[theme,top,bottom];
         Color trim = Trim[theme];
+        Color baseCol = Base[theme];
+        Color baseDark = baseCol*.83f;
         Color pip = (theme==4 || theme==10 || theme==12) ? trim
             : (theme<=3 || theme==7 || theme==13) ? Ink : Ivory;
-        var face = Draw(128,256,(x,y) => {
-            float dx=x-64, dy=y-128;
-            float edge = Mathf.Min(64-Mathf.Abs(dx),128-Mathf.Abs(dy));
-            Color c = Color.Lerp(Base[theme]*.83f, Base[theme], .25f+.75f*y/256);
-            // Fine engraving behind the pips and a distinct center stud per finish.
-            float mark = dx*dx+dy*dy;
-            switch (theme)
+        var colors = new Color32[128*256];
+        for (int y=0;y<256;y++)
+        {
+            float fy=y+.5f;
+            float dy=fy-128f;
+            float absDy=Mathf.Abs(dy);
+            float edgeY=128f-absDy;
+            Color rowBase=Color.Lerp(baseDark,baseCol,.25f+.75f*fy/256f);
+            int halfMask=Masks[fy>128f ? top : bottom];
+            float yMod128=fy%128f;
+            int row=(int)(yMod128/42.67f);
+            int rowOffset=y*128;
+            for (int x=0;x<128;x++)
             {
-                case 1:
-                    if ((y+4*Mathf.Sin(x*.10f))%19<2) c=Color.Lerp(c,Color.white,.22f);
-                    break;
-                case 2:
-                    if ((y+Mathf.Abs(dx)*.6f)%26<4) c=Color.Lerp(c,trim,.18f);
-                    mark = Mathf.Abs(dx)*6+Mathf.Abs(dy)*6;
-                    break;
-                case 3:
-                    if ((y+x)%32<2 || (y-x+128)%32<2) c=Color.Lerp(c,Color.white,.22f);
-                    mark = Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dy))*8;
-                    break;
-                case 5:
-                    float vein=y+.65f*x+7*Mathf.Sin(y*.083f+x*.044f);
-                    c=Color.Lerp(c,trim,.19f*Mathf.Pow(Mathf.Abs(Mathf.Sin(vein*.064f)),7));
-                    if (edge<3) c=trim;
-                    break;
-                case 6:
-                    if ((x+y)%38<2 || (256+y-x)%38<2) c=Color.Lerp(c,trim,.16f);
-                    if (edge<4 || (edge>7 && edge<9)) c=trim;
-                    mark=(Mathf.Abs(dx)+Mathf.Abs(dy))*5;
-                    break;
-                case 4:
-                    if (edge<3 || (edge>6 && edge<8)) c=trim;
-                    break;
-                case 7:
-                    if ((Mathf.Sqrt(dx*dx+dy*dy)+5*Mathf.Sin(x*.09f))%24<2.5f) c=Color.Lerp(c,Color.white,.18f);
-                    break;
-                case 8:
-                    if ((y+5*Mathf.Cos(dx*.11f))%22<2) c=Color.Lerp(c,trim,.22f);
-                    break;
-                case 9:
-                    float grain=x+9*Mathf.Sin(y*.035f+x*.02f);
-                    c=Color.Lerp(c,Ink,.16f*Mathf.Pow(Mathf.Abs(Mathf.Sin(grain*.11f)),5));
-                    if (edge<3) c=trim;
-                    break;
-                case 10:
-                    if ((x+y*.6f)%40<2) c=Color.Lerp(c,trim,.14f);
-                    if (edge<3 || (edge>6 && edge<8)) c=trim;
-                    mark=Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dy))*7;
-                    break;
-                case 11:
-                    if ((x+y)%36<2 || (256+y-x)%36<2) c=Color.Lerp(c,trim,.16f);
-                    if (edge<3) c=trim;
-                    mark=(Mathf.Abs(dx)+Mathf.Abs(dy))*5;
-                    break;
-                case 12:
-                    float emVein=y-.55f*x+8*Mathf.Sin(y*.075f-x*.04f);
-                    c=Color.Lerp(c,trim,.18f*Mathf.Pow(Mathf.Abs(Mathf.Sin(emVein*.06f)),7));
-                    if (edge<3 || (edge>6 && edge<8)) c=trim;
-                    mark=(Mathf.Abs(dx)+Mathf.Abs(dy))*5;
-                    break;
-                case 13:
-                    if ((Mathf.Abs(dx)+y*.7f)%28<2) c=Color.Lerp(c,Color.white,.22f);
-                    if (edge<4 || (edge>7 && edge<9)) c=trim;
-                    mark=Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dy))*7;
-                    break;
+                float fx=x+.5f;
+                float dx=fx-64f;
+                float absDx=Mathf.Abs(dx);
+                float edge = Mathf.Min(64f-absDx,edgeY);
+                Color c = rowBase;
+                // Fine engraving behind the pips and a distinct center stud per finish.
+                float mark = dx*dx+dy*dy;
+                switch (theme)
+                {
+                    case 1:
+                        if ((fy+4f*Mathf.Sin(fx*.10f))%19f<2f) c=Color.Lerp(c,Color.white,.22f);
+                        break;
+                    case 2:
+                        if ((fy+absDx*.6f)%26f<4f) c=Color.Lerp(c,trim,.18f);
+                        mark = absDx*6f+absDy*6f;
+                        break;
+                    case 3:
+                        if ((fy+fx)%32f<2f || (fy-fx+128f)%32f<2f) c=Color.Lerp(c,Color.white,.22f);
+                        mark = Mathf.Max(absDx,absDy)*8f;
+                        break;
+                    case 5:
+                        float vein=fy+.65f*fx+7f*Mathf.Sin(fy*.083f+fx*.044f);
+                        c=Color.Lerp(c,trim,.19f*Mathf.Pow(Mathf.Abs(Mathf.Sin(vein*.064f)),7f));
+                        if (edge<3f) c=trim;
+                        break;
+                    case 6:
+                        if ((fx+fy)%38f<2f || (256f+fy-fx)%38f<2f) c=Color.Lerp(c,trim,.16f);
+                        if (edge<4f || (edge>7f && edge<9f)) c=trim;
+                        mark=(absDx+absDy)*5f;
+                        break;
+                    case 4:
+                        if (edge<3f || (edge>6f && edge<8f)) c=trim;
+                        break;
+                    case 7:
+                        if ((Mathf.Sqrt(dx*dx+dy*dy)+5f*Mathf.Sin(fx*.09f))%24f<2.5f) c=Color.Lerp(c,Color.white,.18f);
+                        break;
+                    case 8:
+                        if ((fy+5f*Mathf.Cos(dx*.11f))%22f<2f) c=Color.Lerp(c,trim,.22f);
+                        break;
+                    case 9:
+                        float grain=fx+9f*Mathf.Sin(fy*.035f+fx*.02f);
+                        c=Color.Lerp(c,Ink,.16f*Mathf.Pow(Mathf.Abs(Mathf.Sin(grain*.11f)),5f));
+                        if (edge<3f) c=trim;
+                        break;
+                    case 10:
+                        if ((fx+fy*.6f)%40f<2f) c=Color.Lerp(c,trim,.14f);
+                        if (edge<3f || (edge>6f && edge<8f)) c=trim;
+                        mark=Mathf.Max(absDx,absDy)*7f;
+                        break;
+                    case 11:
+                        if ((fx+fy)%36f<2f || (256f+fy-fx)%36f<2f) c=Color.Lerp(c,trim,.16f);
+                        if (edge<3f) c=trim;
+                        mark=(absDx+absDy)*5f;
+                        break;
+                    case 12:
+                        float emVein=fy-.55f*fx+8f*Mathf.Sin(fy*.075f-fx*.04f);
+                        c=Color.Lerp(c,trim,.18f*Mathf.Pow(Mathf.Abs(Mathf.Sin(emVein*.06f)),7f));
+                        if (edge<3f || (edge>6f && edge<8f)) c=trim;
+                        mark=(absDx+absDy)*5f;
+                        break;
+                    case 13:
+                        if ((absDx+fy*.7f)%28f<2f) c=Color.Lerp(c,Color.white,.22f);
+                        if (edge<4f || (edge>7f && edge<9f)) c=trim;
+                        mark=Mathf.Max(absDx,absDy)*7f;
+                        break;
+                }
+                if (fy<6f) c=Color.Lerp(c,trim,.75f);
+                if (absDy<1.7f && absDx<54f || mark<48f) c=trim;
+                int col=(int)(fx/42.67f);
+                if ((halfMask & (1<<(row*3+col)))!=0)
+                {
+                    float pdx=fx-(28+36*col);
+                    float pdy=yMod128-(28+36*row);
+                    float rSq=pdx*pdx+pdy*pdy;
+                    if (rSq<169f) c=rSq>132.25f ? Color.Lerp(pip,c,.55f) : pip;
+                }
+                colors[rowOffset+x]=Rounded(c,fx,fy,128,256,14f);
             }
-            if (y<6) c=Color.Lerp(c,trim,.75f);
-            if (Mathf.Abs(dy)<1.7f && Mathf.Abs(dx)<54 || mark<48) c=trim;
-            int col=(int)(x/42.67f), row=(int)((y%128)/42.67f);
-            if ((Masks[y>128 ? top : bottom] & (1<<(row*3+col)))!=0)
-            {
-                dx=x-(28+36*col);
-                dy=y%128-(28+36*row);
-                float r=Mathf.Sqrt(dx*dx+dy*dy);
-                if (r<13) c=r>11.5f ? Color.Lerp(pip,c,.55f) : pip;
-            }
-            return Rounded(c,x,y,128,256,14);
-        });
+        }
+        var face = BuildSprite(128,256,colors,0,false);
         face.name = Titles[theme]+" "+top+"-"+bottom;
         return faces[theme,top,bottom] = face;
     }

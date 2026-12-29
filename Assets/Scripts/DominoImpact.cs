@@ -44,10 +44,10 @@ public sealed class DominoImpact : MaskableGraphic
 
     static void Ring(VertexHelper v,float radius,float width,Color c,bool segmented=false)
     {
-        for(int i=0;i<96;i++)
+        for(int i=0;i<48;i++)
         {
-            if(segmented && i%12<3) continue;
-            Vector2 a=Dir(i*Mathf.PI/48), b=Dir((i+1)*Mathf.PI/48);
+            if(segmented && i%6<2) continue;
+            Vector2 a=Dir(i*Mathf.PI/24f), b=Dir((i+1)*Mathf.PI/24f);
             Quad(v,a*radius,b*radius,b*(radius+width),a*(radius+width),c,Fade(c,0));
         }
     }

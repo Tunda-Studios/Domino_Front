@@ -1,14 +1,13 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class FixedViewCamera : MonoBehaviour
 {
-    // Start is called before the first frame update
     public float referenceWidth = 1920f;
     public float referenceHeight = 1080f;
 
     private Camera cam;
+    private int lastW, lastH;
+
     void Awake()
     {
         cam = GetComponent<Camera>();
@@ -16,15 +15,16 @@ public class FixedViewCamera : MonoBehaviour
         UpdateSize();
     }
 
-
-    // Update is called once per frame
     void Update()
     {
-        UpdateSize();
+        if (Screen.width != lastW || Screen.height != lastH)
+            UpdateSize();
     }
 
     void UpdateSize()
-    { 
+    {
+        lastW = Screen.width;
+        lastH = Screen.height;
         float targetAspect = referenceWidth / referenceHeight;
         float windowAspect = (float)Screen.width / Screen.height;
 

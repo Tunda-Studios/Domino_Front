@@ -89,8 +89,12 @@ public sealed partial class LocalDominoTable
                 rt.sizeDelta=new Vector2(size*Mathf.Abs(1-2*flip),size*2);
                 if(flip>.5f){
                     var tile=match.Hands[0][slotFor[i]];
-                    image.sprite=art.Face(tile.left,tile.right,themes[0]);
-                }else if(u>.5f && i<dealt)image.sprite=art.Back(themes[seatFor[i]]);
+                    var nextSprite=art.Face(tile.left,tile.right,themes[0]);
+                    if(image.sprite!=nextSprite)image.sprite=nextSprite;
+                }else if(u>.5f && i<dealt){
+                    var nextSprite=art.Back(themes[seatFor[i]]);
+                    if(image.sprite!=nextSprite)image.sprite=nextSprite;
+                }
             }
             yield return null;
         }

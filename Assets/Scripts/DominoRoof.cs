@@ -5,6 +5,8 @@ public sealed partial class LocalDominoTable
 {
     const int RoofId=4;
     static readonly float[] RoofBeats={1.5f,2.35f,3.2f,4.9f};
+    AudioClip roofMusicClip;
+    bool roofMusicLoaded;
 
     IEnumerator RaiseTheRoof(string headline)
     {
@@ -32,7 +34,8 @@ public sealed partial class LocalDominoTable
 
         var music=overlay.gameObject.AddComponent<AudioSource>();
         music.playOnAwake=false;
-        music.clip=Resources.Load<AudioClip>("RaiseTheRoof");
+        if(!roofMusicLoaded){ roofMusicClip=Resources.Load<AudioClip>("RaiseTheRoof"); roofMusicLoaded=true; }
+        music.clip=roofMusicClip;
         if(SoundOn && music.clip)music.Play();
 
         for(float clock=0;clock<9;clock+=Time.deltaTime){

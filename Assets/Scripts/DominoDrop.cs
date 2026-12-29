@@ -37,8 +37,16 @@ public sealed class DominoDrop : MaskableGraphic
 
     static void Oval(VertexHelper v,Vector2 p,float x,float y,Color tint)
     {
-        Vector2 Point(float a)=>p+new Vector2(x*Mathf.Cos(a),y*Mathf.Sin(a));
-        for(int i=0;i<24;i++) Triangle(v,p,Point(i*Mathf.PI/12),Point((i+1)*Mathf.PI/12),tint);
+        const int segs=24;
+        int center=v.currentVertCount;
+        v.AddVert(p,tint,Vector2.zero);
+        for(int i=0;i<segs;i++)
+        {
+            float a=i*Mathf.PI/12f;
+            v.AddVert(new Vector2(p.x+x*Mathf.Cos(a),p.y+y*Mathf.Sin(a)),tint,Vector2.zero);
+        }
+        for(int i=0;i<segs;i++)
+            v.AddTriangle(center,center+1+i,center+1+(i+1)%segs);
     }
 
     void Aircraft(VertexHelper v,Color gold)

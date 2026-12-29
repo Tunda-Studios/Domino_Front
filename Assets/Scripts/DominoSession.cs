@@ -81,7 +81,8 @@ public sealed class DominoSession : IDisposable
     readonly Action<JObject> receive;
     readonly Action<string> failed;
     WebSocket socket;
-    bool disposed, expired;
+    bool disposed, expired, isPractice;
+    readonly StringBuilder styleBuilder = new StringBuilder(128);
     public bool Recovering {get;private set;}
     float reconnectAt, pollAt;
     int notified = -1;
@@ -89,7 +90,6 @@ public sealed class DominoSession : IDisposable
     public string Id { get; private set; }
     public bool Busy { get; private set; }
     public bool Live { get; private set; }
-    public int Notifications { get; private set; }
 
     public static string Option(string flag)
     {
@@ -240,7 +240,7 @@ public sealed class DominoSession : IDisposable
 #endif
         if (disposed || Busy) return;
         if (Recovering) { if(Time.unscaledTime>=pollAt) Refresh(); return; }
-        if (Revision<0) return;
+        if (Revision<0 || isPractice) return;
         if (socket==null && Time.unscaledTime>=reconnectAt) Connect();
         if (notified>Revision || Time.unscaledTime>=pollAt) Request();
     }
@@ -257,7 +257,6 @@ public sealed class DominoSession : IDisposable
             if ((string)notice["gameId"]!=Id) return;
             notified = Math.Max(notified,(int)notice["revision"]);
             Live = true;
-            Notifications++;
         };
         try { await current.Connect(); }
         catch (Exception) { /* HTTP polling continues until the next connection. */ }
@@ -280,6 +279,7 @@ public sealed class DominoSession : IDisposable
             using(var reply=await http.PostAsync(endpoint+"/api/games/"+Id+"/cancel-quick",null)){
                 if(!reply.IsSuccessStatusCode || disposed)return false;
                 Disconnect();
+                isPractice=false;
                 notified=Revision=-1;
                 Id="";
                 PlayerPrefs.DeleteKey(key+".game");
@@ -336,9 +336,12 @@ public sealed class DominoSession : IDisposable
                     var state = JObject.Parse(await response.Content.ReadAsStringAsync());
                     if (disposed) return;
                     int revision = (int)state["__v"];
-                    string styles="";
+                    isPractice = (bool?)state["practice"] == true;
+                    if (isPractice) Disconnect();
+                    styleBuilder.Clear();
                     foreach(var player in state["players"])
-                        styles+=player["theme"]+"/"+player["effect"]+"/"+player["character"]+";";
+                        styleBuilder.Append(player["theme"]).Append('/').Append(player["effect"]).Append('/').Append(player["character"]).Append(';');
+                    string styles = styleBuilder.ToString();
                     bool styleChange=styles!=lastStyles;
                     lastStyles=styles;
                     if (create || Revision!=revision || styleChange || (string)state["status"]=="expired" && !expired)
@@ -430,6 +433,7 @@ public sealed class DominoSession : IDisposable
             using(var reply=await http.PostAsync(endpoint+"/api/games/"+Id+"/leave",null)){
                 if(!reply.IsSuccessStatusCode || disposed)return false;
                 Disconnect();
+                isPractice=false;
                 notified=Revision=-1;
                 Id="";
                 PlayerPrefs.DeleteKey(key+".game");
@@ -445,6 +449,7 @@ public sealed class DominoSession : IDisposable
     {
         if(disposed || string.IsNullOrEmpty(room))return;
         Disconnect();
+        isPractice=false;
         notified=Revision=-1;
         Id=room;
         PlayerPrefs.SetString(key+".game",Id);

@@ -62,19 +62,24 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     static readonly Color Shade = new Color(0,0,0,.28f);
 
     public CutthroatMatch Game { get; private set; }
+    Canvas rootCanvas;
     RectTransform canvas, root, feltRect, keyboardTarget;
     DominoArt art;
     Domino selected;
     float nextMove, w, h, keyboardOffsetY;
     Vector2 lastSize;
-    Rect lastSafeArea;
+    Rect lastSafeArea, lastScreenSafeArea;
     TMP_FontAsset uiFont;
     readonly Vector3[] fieldCorners = new Vector3[4];
+    GameObject lastSelectedObj;
+    TMP_InputField lastSelectedField;
+    RectTransform lastSelectedRect;
 
     // Convert safe pixels to centered canvas units even with a scaled camera canvas.
     Rect SafeCanvasRect()
     {
-        var pixels=canvas.GetComponent<Canvas>().pixelRect;
+        if (!rootCanvas) rootCanvas = canvas.GetComponent<Canvas>();
+        var pixels=rootCanvas.pixelRect;
         var safe=Screen.safeArea;
         var full=new Rect(-canvas.rect.size*.5f,canvas.rect.size);
         if (pixels.width<=0 || pixels.height<=0 || !safe.Overlaps(pixels)) return full;
@@ -103,7 +108,6 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (entries==placements) return id<ownedPlacements.Length && ownedPlacements[id];
         return entries==effects && id<owned.Length && owned[id];
     }
-    int Owner(int id)=>themes[0]==id ? 0 : -1;
     bool Owns(int id) => System.Array.IndexOf(unlocked,id)>=0;
 
     void LoadThemes()
@@ -274,7 +278,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
     bool rooms, multiplayer, waiting, expired, host;
     int duration=86400, seated;
-    string roomId, deadline, roster, roomHint;
+    string roomId, deadline, roomHint;
     int capacity=4;
     bool quickRoom, blitz;
     TextMeshProUGUI blitzLabel;
@@ -431,7 +435,6 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         quickRoom=(bool?)state["quick"]??false;
         host=local==0;
-        roster="";
         for(int i=0;i<seated;i++){
             string name=(string)players[(local+i)%seated]["displayName"]??"Player";
             Names[i]=i==0?"You":name.Substring(0,System.Math.Min(10,name.Length)).Replace("<","");
@@ -441,7 +444,6 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 seatEffects[i]=Mathf.Clamp((int?)players[(local+i)%seated]["effect"]??0,0,FxNames.Length-1);
                 seatPlacements[i]=Mathf.Clamp((int?)players[(local+i)%seated]["placement"]??0,0,PlacementNames.Length-1);
             }
-            roster+=(i==0?"":"    /    ")+Names[i];
         }
         error=null;
         if(!sameTurn && multiplayer)CheckMoves(state,changed || Session.Revision<0);
@@ -495,6 +497,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     public void Open(RectTransform parent, string endpoint=null)
     {
         canvas = parent;
+        rootCanvas = parent ? parent.GetComponent<Canvas>() : null;
         LoadBotNames();
         for (int i=0;i<3;i++) Names[i+1]=botNames[i];
         // Keep the old testing controls out of keyboard and pointer navigation.
@@ -514,7 +517,20 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         RestoreAdPrivacy();
     }
 
-    void OnDestroy() { ClearToast(); CloseChat(); CloseCheckout(); Session?.Dispose(); art?.Dispose(); }
+    void OnDestroy()
+    {
+        ClearToast();
+        CloseChat();
+        CloseCheckout();
+        Session?.Dispose();
+        art?.Dispose();
+        if (sfxClips != null)
+        {
+            for (int i = 0; i < sfxClips.Length; i++)
+                if (sfxClips[i]) Destroy(sfxClips[i]);
+            sfxClips = null;
+        }
+    }
 
     TMP_InputField ActiveInputField()
     {
@@ -522,8 +538,13 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (!es) return null;
         var selectedObj = es.currentSelectedGameObject;
         if (!selectedObj) return null;
-        var field = selectedObj.GetComponent<TMP_InputField>();
-        return field && field.isFocused ? field : null;
+        if (selectedObj != lastSelectedObj)
+        {
+            lastSelectedObj = selectedObj;
+            lastSelectedField = selectedObj.GetComponent<TMP_InputField>();
+            lastSelectedRect = lastSelectedField ? lastSelectedField.GetComponent<RectTransform>() : null;
+        }
+        return lastSelectedField && lastSelectedField.isFocused ? lastSelectedField : null;
     }
 
     void ApplyKeyboardOffset(RectTransform container, float offset)
@@ -534,10 +555,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             feltRect.anchoredPosition = -root.anchoredPosition / root.localScale.x;
     }
 
-    void UpdateKeyboardLayout()
+    void UpdateKeyboardLayout(TMP_InputField field)
     {
         if (!canvas || !root) return;
-        var field = ActiveInputField();
         bool keyboardOpen = TouchScreenKeyboard.visible ||
             (field && field.touchScreenKeyboard != null && field.touchScreenKeyboard.active);
         float targetOffset = 0f;
@@ -555,14 +575,13 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (keyboardHeight <= 0f)
                 keyboardHeight = Screen.height * (Screen.width > Screen.height ? 0.50f : 0.36f);
 
-            var canvasComp = canvas.GetComponent<Canvas>();
-            var pixels = canvasComp ? canvasComp.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
+            var pixels = rootCanvas ? rootCanvas.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
             var full = new Rect(-canvas.rect.size * .5f, canvas.rect.size);
             float keyboardTopY = pixels.height > 0f
                 ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, pixels.yMin + keyboardHeight))
                 : full.yMin;
 
-            var fieldRect = field.GetComponent<RectTransform>();
+            var fieldRect = (field == lastSelectedField && lastSelectedRect) ? lastSelectedRect : field.GetComponent<RectTransform>();
             fieldRect.GetWorldCorners(fieldCorners);
             float bottomY = float.PositiveInfinity, topY = float.NegativeInfinity;
             for (int i = 0; i < 4; i++)
@@ -610,10 +629,19 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0 || confirmPlacement>=0) { confirm=confirmPlacement=-1;notice=null;Draw(); } else if (showroom || placementShop) { if(!finishing) {showroom=placementShop=false;confirm=confirmPlacement=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
 #endif
         if (finishing) return;
-        if (ActiveInputField() == null && !TouchScreenKeyboard.visible &&
-            (lastSize != canvas.rect.size || lastSafeArea != SafeCanvasRect()))
-            Draw();
-        UpdateKeyboardLayout();
+        var activeField = ActiveInputField();
+        if (activeField == null && !TouchScreenKeyboard.visible)
+        {
+            var currentSafe = Screen.safeArea;
+            if (lastSize != canvas.rect.size)
+                Draw();
+            else if (currentSafe != lastScreenSafeArea)
+            {
+                lastScreenSafeArea = currentSafe;
+                if (lastSafeArea != SafeCanvasRect()) Draw();
+            }
+        }
+        UpdateKeyboardLayout(activeField);
         if(accountScreen || submitting || HasRecap)return;
         FriendsTick();
         if(home){
@@ -724,6 +752,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (root) { root.gameObject.SetActive(false); Destroy(root.gameObject); }
         root = (RectTransform)new GameObject("Cutthroat",typeof(RectTransform)).transform;
         root.SetParent(canvas,false);
+        lastScreenSafeArea=Screen.safeArea;
         lastSafeArea=SafeCanvasRect();
         root.anchorMin=root.anchorMax=root.pivot=new Vector2(.5f,.5f);
         root.anchoredPosition=lastSafeArea.center;
@@ -742,6 +771,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             chatPanel.localScale=root.localScale;
             chatPanel.anchoredPosition=new Vector2(lastSafeArea.center.x,lastSafeArea.center.y+(keyboardTarget==chatPanel?keyboardOffsetY:0f));
         }
+        if (toast) toast.transform.SetAsLastSibling();
         // Only the background extends under cutouts and system gestures.
         var offset=-root.anchoredPosition/scale;
         var felt = Box("Felt",offset.x,offset.y,lastSize.x/scale,lastSize.y/scale,Color.white,art.Felt);

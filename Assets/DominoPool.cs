@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,17 +9,6 @@ public class DominoPool : MonoBehaviour
     public int initialSize = 30;
 
     private Queue<GameObject> pool = new Queue<GameObject>();
-
-    void Awake()
-    {
-        // Prewarm pool
-        for (int i = 0; i < initialSize; i++)
-        {
-            var obj = Instantiate(dominoPrefab, poolParent);
-            obj.SetActive(false);
-            pool.Enqueue(obj);
-        }
-    }
 
     public GameObject Get(Transform parent)
     {

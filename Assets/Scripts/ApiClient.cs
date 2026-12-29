@@ -44,12 +44,17 @@ public class ApiClient : MonoBehaviour
         return uri;
     }
 
+    private static Endpoints cachedEndpoints;
+
     private static string LoadUrl(bool local)
     {
-        var asset = Resources.Load<TextAsset>("ApiEndpoints");
-        if (!asset) throw new InvalidOperationException("Missing Resources/ApiEndpoints.json");
-        var endpoints = JsonUtility.FromJson<Endpoints>(asset.text);
-        string url = local ? endpoints?.local : endpoints?.production;
+        if (cachedEndpoints == null)
+        {
+            var asset = Resources.Load<TextAsset>("ApiEndpoints");
+            if (!asset) throw new InvalidOperationException("Missing Resources/ApiEndpoints.json");
+            cachedEndpoints = JsonUtility.FromJson<Endpoints>(asset.text);
+        }
+        string url = local ? cachedEndpoints?.local : cachedEndpoints?.production;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             (local ? !uri.IsLoopback || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
                    : uri.Scheme != Uri.UriSchemeHttps || uri.IsLoopback || uri.HostNameType != UriHostNameType.Dns ||

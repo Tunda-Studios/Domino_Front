@@ -36,8 +36,15 @@ public sealed class DominoCharacter : MaskableGraphic
         Tri(a-n,a+n,b+n,col);Tri(a-n,b+n,b-n,col);
     }
     void Dot(float x,float y,float w,float h,Color col){
-        Vector2 Point(int i)=>new Vector2(x+w*Mathf.Cos(i*Mathf.PI/14),y+h*Mathf.Sin(i*Mathf.PI/14));
-        for(int i=0;i<28;i++)Tri(new Vector2(x,y),Point(i),Point(i+1),col);
+        const int segs=28;
+        int center=v.currentVertCount;
+        v.AddVert(P(x,y),col,Vector2.zero);
+        for(int i=0;i<segs;i++){
+            float a=i*Mathf.PI/14f;
+            v.AddVert(P(x+w*Mathf.Cos(a),y+h*Mathf.Sin(a)),col,Vector2.zero);
+        }
+        for(int i=0;i<segs;i++)
+            v.AddTriangle(center,center+1+i,center+1+(i+1)%segs);
     }
     Color Cloth(int code,Color basic)=>code==1?Blue:code==2?Green:basic;
     void Badge(int code,float x,float y,float w,float h){

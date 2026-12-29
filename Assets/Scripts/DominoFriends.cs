@@ -11,7 +11,7 @@ public sealed partial class LocalDominoTable
 
     void FriendsTick()
     {
-        if(Session?.SignedIn!=true || addingFriend || fetchingFriends || submitting || removing!=null ||
+        if(!Application.isFocused || Session?.SignedIn!=true || addingFriend || fetchingFriends || submitting || removing!=null ||
             Time.unscaledTime<nextFriends)return;
         if(friendsOpen || ((home || waiting) && !showroom && editing<0)) FetchFriends();
     }

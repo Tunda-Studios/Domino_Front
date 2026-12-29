@@ -69,6 +69,7 @@ public sealed partial class LocalDominoTable
         text.enableAutoSizing=true;
         text.fontSizeMin=18;
         counter=parent;
+        panel.SetAsLastSibling();
         turnToast=turn;
         toastStart=Time.unscaledTime;
     }
@@ -100,8 +101,8 @@ public sealed partial class LocalDominoTable
         if(age>=2.8f){ClearToast();return;}
         toast.alpha=Mathf.Clamp01(Mathf.Min(age/.15f,(2.8f-age)/.25f));
         var panel=(RectTransform)toast.transform;
-        panel.SetAsLastSibling();
-        panel.localScale=root.localScale;
-        panel.anchoredPosition=root.anchoredPosition+Vector2.up*(h*.5f-44-18*(1-toast.alpha))*root.localScale.y;
+        if(panel.localScale!=root.localScale) panel.localScale=root.localScale;
+        var nextPos=root.anchoredPosition+Vector2.up*(h*.5f-44-18*(1-toast.alpha))*root.localScale.y;
+        if(panel.anchoredPosition!=nextPos) panel.anchoredPosition=nextPos;
     }
 }

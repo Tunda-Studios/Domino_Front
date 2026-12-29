@@ -36,7 +36,13 @@ public sealed class DominoBreak : MaskableGraphic
 
     void Disc(Vector2 c,float r,Color color)
     {
-        for(int i=0;i<12;i++)Tri(c,c+Unit(i*Mathf.PI/6)*r,c+Unit((i+1)*Mathf.PI/6)*r,color);
+        const int segs=12;
+        int center=mesh.currentVertCount;
+        mesh.AddVert(c,color,Vector2.zero);
+        for(int i=0;i<segs;i++)
+            mesh.AddVert(c+Unit(i*Mathf.PI/6f)*r,color,Vector2.zero);
+        for(int i=0;i<segs;i++)
+            mesh.AddTriangle(center,center+1+i,center+1+(i+1)%segs);
     }
 
     Vector2 Crack(int i,int step)
