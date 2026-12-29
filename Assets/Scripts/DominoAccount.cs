@@ -7,7 +7,7 @@ public sealed partial class LocalDominoTable
     string gameEndpoint, accountMessage, address="", alias="";
     TMP_InputField passwordInput;
 
-    TMP_InputField AccountField(string title,string initial,float y,bool secret=false)
+    TMP_InputField AccountField(string title,string initial,float y,bool secret=false,TMP_InputField.ContentType contentType=TMP_InputField.ContentType.Standard)
     {
         Label(title,0,y+52,620,21,Mint,true);
         var box=Box(title+" field",0,y,610,62,Paper);
@@ -33,8 +33,10 @@ public sealed partial class LocalDominoTable
         field.textComponent=text;
         field.fontAsset=text.font;
         field.richText=false;
+        field.shouldHideMobileInput=true;
         field.characterLimit=secret?72:254;
         if(secret) field.contentType=TMP_InputField.ContentType.Password;
+        else if(contentType!=TMP_InputField.ContentType.Standard) field.contentType=contentType;
         field.text=initial;
         return field;
     }
@@ -46,7 +48,7 @@ public sealed partial class LocalDominoTable
         Label(Application.productName,0,336,640,22,Gold,true);
         Label(registering?"Create account":"Sign in",0,276,630,44,Paper,true);
         if(registering) AccountField("Display name",alias,165).onValueChanged.AddListener(value=>alias=value);
-        AccountField("Email",address,registering?51:120).onValueChanged.AddListener(value=>address=value);
+        AccountField("Email",address,registering?51:120,false,TMP_InputField.ContentType.EmailAddress).onValueChanged.AddListener(value=>address=value);
         passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?-63:-1,true);
         if(!registering) RecoveryLink("Forgot password?",0,true);
         var note=Label(accountMessage??(registering?"By registering, you agree to our Terms of Service & zero-tolerance chat rules.":"Guests save solo progress on this device. Create an account for live matches, friends & custom characters."),0,-138,700,19,Mint);

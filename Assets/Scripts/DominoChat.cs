@@ -21,7 +21,10 @@ public sealed partial class LocalDominoTable
 
     void CloseChat()
     {
-        if(chatPanel) Destroy(chatPanel.gameObject);
+        if(chatPanel){
+            if(keyboardTarget==chatPanel){keyboardTarget=null;keyboardOffsetY=0f;}
+            Destroy(chatPanel.gameObject);
+        }
         chatPanel=null;
     }
 
@@ -33,7 +36,7 @@ public sealed partial class LocalDominoTable
             return;
         }
         chatPanel.localScale=root.localScale;
-        chatPanel.anchoredPosition=root.anchoredPosition;
+        chatPanel.anchoredPosition=new Vector2(lastSafeArea.center.x,lastSafeArea.center.y+(keyboardTarget==chatPanel?keyboardOffsetY:0f));
 
         if(!sending && !reading && Time.unscaledTime>=nextChat) FetchChat();
     }

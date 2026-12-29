@@ -62,13 +62,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     static readonly Color Shade = new Color(0,0,0,.28f);
 
     public CutthroatMatch Game { get; private set; }
-    RectTransform canvas, root;
+    RectTransform canvas, root, feltRect, keyboardTarget;
     DominoArt art;
     Domino selected;
-    float nextMove, w, h;
+    float nextMove, w, h, keyboardOffsetY;
     Vector2 lastSize;
     Rect lastSafeArea;
     TMP_FontAsset uiFont;
+    readonly Vector3[] fieldCorners = new Vector3[4];
 
     // Convert safe pixels to centered canvas units even with a scaled camera canvas.
     Rect SafeCanvasRect()
@@ -515,6 +516,84 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
     void OnDestroy() { ClearToast(); CloseChat(); CloseCheckout(); Session?.Dispose(); art?.Dispose(); }
 
+    TMP_InputField ActiveInputField()
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (!es) return null;
+        var selectedObj = es.currentSelectedGameObject;
+        if (!selectedObj) return null;
+        var field = selectedObj.GetComponent<TMP_InputField>();
+        return field && field.isFocused ? field : null;
+    }
+
+    void ApplyKeyboardOffset(RectTransform container, float offset)
+    {
+        if (!container) return;
+        container.anchoredPosition = new Vector2(lastSafeArea.center.x, lastSafeArea.center.y + offset);
+        if (container == root && feltRect && root.localScale.x > 0f)
+            feltRect.anchoredPosition = -root.anchoredPosition / root.localScale.x;
+    }
+
+    void UpdateKeyboardLayout()
+    {
+        if (!canvas || !root) return;
+        var field = ActiveInputField();
+        bool keyboardOpen = TouchScreenKeyboard.visible ||
+            (field && field.touchScreenKeyboard != null && field.touchScreenKeyboard.active);
+        float targetOffset = 0f;
+        if (field && keyboardOpen)
+        {
+            RectTransform activeContainer = (chatPanel && field.transform.IsChildOf(chatPanel)) ? chatPanel : root;
+            if (keyboardTarget && keyboardTarget != activeContainer)
+            {
+                ApplyKeyboardOffset(keyboardTarget, 0f);
+                keyboardOffsetY = 0f;
+            }
+            keyboardTarget = activeContainer;
+
+            float keyboardHeight = TouchScreenKeyboard.area.height;
+            if (keyboardHeight <= 0f)
+                keyboardHeight = Screen.height * (Screen.width > Screen.height ? 0.50f : 0.36f);
+
+            var canvasComp = canvas.GetComponent<Canvas>();
+            var pixels = canvasComp ? canvasComp.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
+            var full = new Rect(-canvas.rect.size * .5f, canvas.rect.size);
+            float keyboardTopY = pixels.height > 0f
+                ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, pixels.yMin + keyboardHeight))
+                : full.yMin;
+
+            var fieldRect = field.GetComponent<RectTransform>();
+            fieldRect.GetWorldCorners(fieldCorners);
+            float bottomY = float.PositiveInfinity, topY = float.NegativeInfinity;
+            for (int i = 0; i < 4; i++)
+            {
+                float y = canvas.InverseTransformPoint(fieldCorners[i]).y;
+                if (y < bottomY) bottomY = y;
+                if (y > topY) topY = y;
+            }
+
+            float appliedOffset = keyboardTarget.anchoredPosition.y - lastSafeArea.center.y;
+            float unshiftedBottomY = bottomY - appliedOffset;
+            float unshiftedTopY = topY - appliedOffset;
+            float needed = (keyboardTopY + 28f) - unshiftedBottomY;
+            float maxLift = Mathf.Max(0f, (lastSafeArea.yMax - 20f) - unshiftedTopY);
+            targetOffset = Mathf.Clamp(needed, 0f, maxLift);
+        }
+
+        if (!keyboardTarget)
+        {
+            keyboardOffsetY = 0f;
+            return;
+        }
+
+        float speed = Mathf.Max(800f, canvas.rect.height * 3.5f);
+        keyboardOffsetY = Mathf.MoveTowards(keyboardOffsetY, targetOffset, speed * Time.unscaledDeltaTime);
+        if (Mathf.Abs(keyboardOffsetY - targetOffset) < 0.5f) keyboardOffsetY = targetOffset;
+        ApplyKeyboardOffset(keyboardTarget, keyboardOffsetY);
+        if (keyboardOffsetY <= 0f && (!field || !keyboardOpen))
+            keyboardTarget = null;
+    }
+
     void Update()
     {
         if (!canvas) return;
@@ -531,7 +610,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0 || confirmPlacement>=0) { confirm=confirmPlacement=-1;notice=null;Draw(); } else if (showroom || placementShop) { if(!finishing) {showroom=placementShop=false;confirm=confirmPlacement=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
 #endif
         if (finishing) return;
-        if (lastSize != canvas.rect.size || lastSafeArea != SafeCanvasRect()) Draw();
+        if (ActiveInputField() == null && !TouchScreenKeyboard.visible &&
+            (lastSize != canvas.rect.size || lastSafeArea != SafeCanvasRect()))
+            Draw();
+        UpdateKeyboardLayout();
         if(accountScreen || submitting || HasRecap)return;
         FriendsTick();
         if(home){
@@ -650,15 +732,21 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         w = lastSafeArea.width/scale;
         h = lastSafeArea.height/scale;
         root.sizeDelta = new Vector2(w,h);
+        if (keyboardTarget != chatPanel)
+        {
+            keyboardOffsetY = 0f;
+            keyboardTarget = null;
+        }
         if (chatPanel)
         {
             chatPanel.localScale=root.localScale;
-            chatPanel.anchoredPosition=root.anchoredPosition;
+            chatPanel.anchoredPosition=new Vector2(lastSafeArea.center.x,lastSafeArea.center.y+(keyboardTarget==chatPanel?keyboardOffsetY:0f));
         }
         // Only the background extends under cutouts and system gestures.
         var offset=-root.anchoredPosition/scale;
         var felt = Box("Felt",offset.x,offset.y,lastSize.x/scale,lastSize.y/scale,Color.white,art.Felt);
         felt.raycastTarget = true;
+        feltRect = felt.rectTransform;
         if(home || rooms || waiting || expired || error!=null || finishing || accountScreen)gameSettings=false;
         if(home || rooms || waiting || expired || accountScreen || error!=null || HasRecap)dealing=false;
         if(home || accountScreen || HasRecap || error!=null || friendsOpen || helpOpen || inboxOpen || gameSettings || showroom || placementShop || rubyShop || editing>=0)activeModeTip=null;
