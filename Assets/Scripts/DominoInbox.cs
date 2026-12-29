@@ -83,7 +83,7 @@ public sealed partial class LocalDominoTable
             {
                 inboxOpen = false;
                 home = false;
-                Session.Request("new");
+                Session.Request("new",matchRule:matchRule);
                 Draw();
             });
             return;

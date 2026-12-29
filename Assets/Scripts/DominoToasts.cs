@@ -86,7 +86,7 @@ public sealed partial class LocalDominoTable
         bool atTable=!dealing && !home && !rooms && !waiting && !expired && !friendsOpen &&
             !HasRecap && error==null && Game!=null && !Game.Finished;
         bool mine=atTable && Game.Turn==0 && (!blitz || Time.realtimeSinceStartupAsDouble<blitzEnd);
-        if(turnToast && !mine)ClearToast();
+        if(turnToast && !mine && !waiting)ClearToast();
         if(mine && (notifiedRoom!=roomId || notifiedRound!=Game.Round || notifiedTiles!=Game.Board.Count)){
             notifiedRoom=roomId;
             notifiedRound=Game.Round;

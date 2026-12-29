@@ -4,6 +4,8 @@ using Newtonsoft.Json.Linq;
 public sealed partial class LocalDominoTable
 {
     bool friendsOpen, addingFriend, fetchingFriends, inviteAfterHost;
+    readonly System.Collections.Generic.HashSet<string> selectedFriends = new System.Collections.Generic.HashSet<string>();
+    readonly System.Collections.Generic.List<string> pendingInviteCodes = new System.Collections.Generic.List<string>();
     JObject directory;
     float nextFriends;
     int friendPage, alerts;
@@ -47,11 +49,45 @@ public sealed partial class LocalDominoTable
         }
     }
 
+    async void InvitePendingFriends(string[] codes,string targetRoom)
+    {
+        if(codes==null || codes.Length==0 || string.IsNullOrEmpty(targetRoom) || Session?.SignedIn!=true)return;
+        var source=Session;
+        int sent=0;
+        JObject lastResult=null;
+        for(int i=0;i<codes.Length;i++){
+            string code=codes[i];
+            if(string.IsNullOrEmpty(code))continue;
+            try {
+                var result=await source.Friends("invite",code,targetRoom);
+                if(!this || source!=Session)return;
+                lastResult=result;
+                sent++;
+            } catch(System.Exception){
+                if(!this || source!=Session)return;
+            }
+        }
+        if(lastResult!=null){
+            directory=lastResult;
+            alerts=0;
+            if(directory["entries"] is JArray entries)
+                foreach(var row in entries)
+                    if((bool?)row["invited"]==true || (string)row["status"]=="request")alerts++;
+        }
+        if(roomId==targetRoom && waiting){
+            roomHint=sent>0
+                ? "Invited "+sent+(sent==1?" friend":" friends")+" — waiting in lobby."
+                : "Could not send invites. Tap Invite friends to retry.";
+            Draw();
+        }
+    }
+
     void OpenFriends()
     {
         if(Session==null || Session.Busy || loading)return;
         friendsOpen=true;
         friendNote=removing=null;
+        selectedFriends.Clear();
         addingFriend=false;
         friendPage=0;
         Draw();
@@ -99,11 +135,21 @@ public sealed partial class LocalDominoTable
                 if(waiting)Session.Refresh();else Session.Request("join",room:group);
                 Draw();
             },true);
+            else if(selectedFriends.Count>0)FriendButton("Create lobby ("+(selectedFriends.Count+1)+"p)",225,227,348,()=>{
+                if(Session.Busy || loading || directory==null)return;
+                pendingInviteCodes.Clear();
+                foreach(var code in selectedFriends)pendingInviteCodes.Add(code);
+                selectedFriends.Clear();
+                inviteAfterHost=false;
+                friendsOpen=home=false;
+                Session.Request("host",seconds:duration,seats:pendingInviteCodes.Count+1,matchRule:matchRule);
+                Draw();
+            },true);
             else FriendButton("Start group",225,227,348,()=>{
                 if(Session.Busy || loading || fetchingFriends || directory==null)return;
                 inviteAfterHost=true;
                 friendsOpen=home=false;
-                Session.Request("host",seconds:duration);
+                Session.Request("host",seconds:duration,matchRule:matchRule);
                 Draw();
             },true);
             var rows=directory?["entries"] as JArray;
@@ -133,7 +179,7 @@ public sealed partial class LocalDominoTable
                 FormatDuration((int?)row["seconds"]??ruleQuickSeconds):code;
         Label(info,-235,y-18,344,19,invite?Gold:Mint);
         if(removing==code){
-            FriendButton("Remove?",89,y,202,()=>{removing=null;FetchFriends("remove",code);},true);
+            FriendButton("Remove?",89,y,202,()=>{removing=null;selectedFriends.Remove(code);FetchFriends("remove",code);},true);
             FriendButton("Cancel",303,y,188,()=>{removing=null;Draw();});
             return;
         }
@@ -156,6 +202,21 @@ public sealed partial class LocalDominoTable
         else if(waiting && seated<capacity){
             if((string)row["sentRoom"]==roomId)Label("Invited",200,y,160,22,Mint,true);
             else FriendButton("Invite",195,y,169,()=>FetchFriends("invite",code,roomId),true);
+        }
+        else if(!waiting && !inGroup && room==null){
+            if(selectedFriends.Contains(code))
+                FriendButton("Selected",195,y,169,()=>{selectedFriends.Remove(code);friendNote=null;Draw();},true);
+            else
+                FriendButton("Select",195,y,169,()=>{
+                    if(selectedFriends.Count>=3){
+                        friendNote="Select up to 3 friends (4 players max).";
+                        Draw();
+                        return;
+                    }
+                    selectedFriends.Add(code);
+                    friendNote=selectedFriends.Count+" selected — press Create lobby.";
+                    Draw();
+                });
         }
         FriendButton("-",354,y,80,()=>{removing=code;Draw();});
     }

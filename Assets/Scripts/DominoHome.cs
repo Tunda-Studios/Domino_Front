@@ -40,7 +40,9 @@ public sealed partial class LocalDominoTable
     {
         if(Session==null || Session.Busy || loading)return;
         home=true;
-        rooms=showroom=placementShop=clothesShop=rubyShop=false;
+        rooms=showroom=placementShop=clothesShop=rubyShop=joiningByCode=false;
+        selectedFriends.Clear();pendingInviteCodes.Clear();
+        waitingKnownNames.Clear();waitingPrevSeated=0;
         editing=previewTheme=confirm=confirmPlacement=-1;
         roomHint=null;
         selected=null;
@@ -96,7 +98,7 @@ public sealed partial class LocalDominoTable
         HomeButton(resume?"Resume":"Practice",-465,-13,166,Gold,Dark,()=>{
             if(loading||Session.Busy)return;
             home=false;
-            if(resume)Session.Refresh();else Session.Request("new");
+            if(resume)Session.Refresh();else Session.Request("new",matchRule:matchRule);
             Draw();
         });
         HomeButton("My tables",-289,-13,166,teal,Paper,OpenInbox);

@@ -291,7 +291,7 @@ public sealed class DominoSession : IDisposable
         finally{Busy=false;}
     }
 
-    public async void Request(string action=null, Domino tile=null, bool left=false, string room=null, int seconds=86400,int seats=4)
+    public async void Request(string action=null, Domino tile=null, bool left=false, string room=null, int seconds=86400, int seats=4, string matchRule=null)
     {
         if (disposed || Busy) return;
         Busy = true;
@@ -304,6 +304,8 @@ public sealed class DominoSession : IDisposable
             var data = new JObject { ["mode"]="cutthroat",["maxPlayers"]=seats,["turnSeconds"]=seconds,["displayName"]=DisplayName??"P"+user.Substring(user.Length-5),["revision"]=Revision, ["action"]=action,
                 ["tile"]=tile==null ? JValue.CreateNull() : (JToken)new JArray(tile.left,tile.right),
                 ["end"]=left ? "left" : "right" };
+            if (!string.IsNullOrEmpty(matchRule) && (action=="new" || host || action=="quick"))
+                data["matchRule"] = matchRule;
             using (var req = new HttpRequestMessage(create || action!=null ? HttpMethod.Post : HttpMethod.Get,
                 endpoint+"/api/"+path))
             {

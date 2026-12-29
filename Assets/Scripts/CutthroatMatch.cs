@@ -19,8 +19,18 @@ public sealed class CutthroatMatch
     public int Round { get; private set; }
     public bool Finished { get; private set; }
     public int TargetWins { get; private set; } = 6;
+    public string MatchRule { get; private set; } = "first_to_6";
     public int Winner { get; private set; } = -1;
-    public bool MatchOver => Winner >= 0 && Wins[Winner] >= TargetWins;
+    public bool EveryoneBrokeOut
+    {
+        get
+        {
+            if (MatchRule != "cutthroat" || Seats <= 0) return false;
+            for (int i = 0; i < Seats; i++) if (Wins[i] < 1) return false;
+            return true;
+        }
+    }
+    public bool MatchOver => Winner >= 0 && (Wins[Winner] >= TargetWins || EveryoneBrokeOut);
     public bool IsBlocked
     {
         get
@@ -51,6 +61,7 @@ public sealed class CutthroatMatch
         if(Seats<2 || Seats>4)throw new FormatException("Expected two to four seats");
         Stock=(int?)state["stockCount"]??0;
         TargetWins=Math.Max(1,(int?)state["targetWins"]??6);
+        MatchRule=(string)state["matchRule"]=="cutthroat" ? "cutthroat" : "first_to_6";
         OpeningLeft=(int?)state["openingLeft"]??6;
         OpeningRight=(int?)state["openingRight"]??6;
         int local=(int?)state["viewerIndex"]??0;
@@ -88,9 +99,10 @@ public sealed class CutthroatMatch
             Board.Add(new Domino((int)t["left"],(int)t["right"],seats[(string)t["playedBy"]].ToString()));
     }
 
-    public CutthroatMatch(int? seed = null, int targetWins = 6)
+    public CutthroatMatch(int? seed = null, int targetWins = 6, string matchRule = "first_to_6")
     {
         TargetWins = Math.Max(1, targetWins);
+        MatchRule = matchRule == "cutthroat" ? "cutthroat" : "first_to_6";
         random = seed.HasValue ? new Random(seed.Value) : new Random();
         for (int i=0; i<4; i++) Hands[i] = new List<Domino>();
         Deal();
