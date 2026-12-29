@@ -183,6 +183,15 @@ public sealed class MobileEndpointBuildCheck : IPreprocessBuildWithReport
                     throw new BuildFailedException($"iOS Bundle Identifier mismatch: expected '{MobileStoreSetup.DefaultBundleId}', got '{iosId}'.");
             }
 
+            var font = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            if (!Resources.Load<TMPro.TMP_Settings>("TMP Settings") || !font ||
+                TMPro.TMP_Settings.defaultFontAsset != font || !font.atlasTexture ||
+                !font.material || !font.material.shader || !font.HasCharacter('A') ||
+                font.material.shader.name != "TextMeshPro/Mobile/Distance Field" ||
+                font.fallbackFontAssetTable == null || font.fallbackFontAssetTable.Count == 0 ||
+                !font.fallbackFontAssetTable[0] || !font.fallbackFontAssetTable[0].sourceFontFile)
+                throw new BuildFailedException("Required TMP settings, SDF atlas, mobile shader or fallback font missing. Restore the tracked Assets/TextMesh Pro dependencies.");
+
             var rewardAsset = Resources.Load<TextAsset>("RewardUnits");
             if (rewardAsset && !report.summary.options.HasFlag(BuildOptions.Development))
             {

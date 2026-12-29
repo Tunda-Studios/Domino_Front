@@ -67,6 +67,22 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     Domino selected;
     float nextMove, w, h;
     Vector2 lastSize;
+    Rect lastSafeArea;
+    TMP_FontAsset uiFont;
+
+    // Convert safe pixels to centered canvas units even with a scaled camera canvas.
+    Rect SafeCanvasRect()
+    {
+        var pixels=canvas.GetComponent<Canvas>().pixelRect;
+        var safe=Screen.safeArea;
+        var full=new Rect(-canvas.rect.size*.5f,canvas.rect.size);
+        if (pixels.width<=0 || pixels.height<=0 || !safe.Overlaps(pixels)) return full;
+        return Rect.MinMaxRect(
+            Mathf.Lerp(full.xMin,full.xMax,Mathf.InverseLerp(pixels.xMin,pixels.xMax,safe.xMin)),
+            Mathf.Lerp(full.yMin,full.yMax,Mathf.InverseLerp(pixels.yMin,pixels.yMax,safe.yMin)),
+            Mathf.Lerp(full.xMin,full.xMax,Mathf.InverseLerp(pixels.xMin,pixels.xMax,safe.xMax)),
+            Mathf.Lerp(full.yMin,full.yMax,Mathf.InverseLerp(pixels.yMin,pixels.yMax,safe.yMax)));
+    }
     string recent = "";
 
     const string ThemeKey = "Cutthroat.SeatThemes.v1";
@@ -515,7 +531,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0 || confirmPlacement>=0) { confirm=confirmPlacement=-1;notice=null;Draw(); } else if (showroom || placementShop) { if(!finishing) {showroom=placementShop=false;confirm=confirmPlacement=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
 #endif
         if (finishing) return;
-        if (lastSize != canvas.rect.size) Draw();
+        if (lastSize != canvas.rect.size || lastSafeArea != SafeCanvasRect()) Draw();
         if(accountScreen || submitting || HasRecap)return;
         FriendsTick();
         if(home){
@@ -568,6 +584,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     {
         var rt = (RectTransform)new GameObject(id,typeof(RectTransform)).transform;
         rt.SetParent(counter ? counter : root,false);
+        rt.anchorMin=rt.anchorMax=rt.pivot=new Vector2(.5f,.5f);
         rt.sizeDelta = new Vector2(width,height);
         rt.anchoredPosition = new Vector2(x,y);
         return rt;
@@ -586,6 +603,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     TextMeshProUGUI Label(string text,float x,float y,float width,float size,Color color,bool bold=false)
     {
         var label = Node(text,x,y,width,size*1.6f).gameObject.AddComponent<TextMeshProUGUI>();
+        if (!uiFont) uiFont=Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        label.font=uiFont ? uiFont : TMP_Settings.defaultFontAsset;
         label.text = text;
         label.alignment = TextAlignmentOptions.Center;
         label.fontSize = size;
@@ -623,12 +642,22 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (root) { root.gameObject.SetActive(false); Destroy(root.gameObject); }
         root = (RectTransform)new GameObject("Cutthroat",typeof(RectTransform)).transform;
         root.SetParent(canvas,false);
-        float scale = Mathf.Min(lastSize.x/920,lastSize.y/820);
+        lastSafeArea=SafeCanvasRect();
+        root.anchorMin=root.anchorMax=root.pivot=new Vector2(.5f,.5f);
+        root.anchoredPosition=lastSafeArea.center;
+        float scale = Mathf.Min(lastSafeArea.width/920,lastSafeArea.height/820);
         root.localScale = Vector3.one*scale;
-        w = lastSize.x/scale;
-        h = lastSize.y/scale;
+        w = lastSafeArea.width/scale;
+        h = lastSafeArea.height/scale;
         root.sizeDelta = new Vector2(w,h);
-        var felt = Box("Felt",0,0,w,h,Color.white,art.Felt);
+        if (chatPanel)
+        {
+            chatPanel.localScale=root.localScale;
+            chatPanel.anchoredPosition=root.anchoredPosition;
+        }
+        // Only the background extends under cutouts and system gestures.
+        var offset=-root.anchoredPosition/scale;
+        var felt = Box("Felt",offset.x,offset.y,lastSize.x/scale,lastSize.y/scale,Color.white,art.Felt);
         felt.raycastTarget = true;
         if(home || rooms || waiting || expired || error!=null || finishing || accountScreen)gameSettings=false;
         if(home || rooms || waiting || expired || accountScreen || error!=null || HasRecap)dealing=false;

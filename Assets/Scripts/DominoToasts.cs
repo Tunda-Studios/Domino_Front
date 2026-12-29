@@ -102,6 +102,6 @@ public sealed partial class LocalDominoTable
         var panel=(RectTransform)toast.transform;
         panel.SetAsLastSibling();
         panel.localScale=root.localScale;
-        panel.anchoredPosition=Vector2.up*(h*.5f-44+18*(1-toast.alpha))*root.localScale.y;
+        panel.anchoredPosition=root.anchoredPosition+Vector2.up*(h*.5f-44-18*(1-toast.alpha))*root.localScale.y;
     }
 }

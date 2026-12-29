@@ -33,6 +33,7 @@ public sealed partial class LocalDominoTable
             return;
         }
         chatPanel.localScale=root.localScale;
+        chatPanel.anchoredPosition=root.anchoredPosition;
 
         if(!sending && !reading && Time.unscaledTime>=nextChat) FetchChat();
     }
@@ -44,6 +45,7 @@ public sealed partial class LocalDominoTable
         chatPanel=Node("Room conversation",0,0,840,760);
         chatPanel.SetParent(canvas,false);
         chatPanel.localScale=root.localScale;
+        chatPanel.anchoredPosition=root.anchoredPosition;
         counter=chatPanel;
         Box("Shade",0,0,10000,10000,new Color(0,0,0,.65f)).raycastTarget=true;
         Box("Chat border",0,0,840,760,Gold);

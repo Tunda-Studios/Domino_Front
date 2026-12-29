@@ -19,6 +19,11 @@ Keep the board legible across aspect ratios. Preserve the choice of either end w
 
 Any finisher that shows skin, hands, or a winning character must use the winner's custom character skin (`DominoCharacter.Skin(WinnerLook)`) and custom `DominoCharacter` avatar rather than a random or hardcoded skin tone when a custom character is saved.
 
+## Mobile text and layout
+
+- Keep TMP Settings, the Liberation Sans SDF atlas and material, dynamic fallback, licensed source font, mobile shader and include, and their Unity metadata tracked. Verify a clean checkout resolves them before publishing. Never rely on locally imported Essentials.
+- Use the shared label and input helpers. Anchor controls within the scaled safe area, extend only decorative backgrounds under cutouts, and check landscape phones, portrait, tablets, rotation and keyboard focus. Confirm visible labels and typed text on a device build before release.
+
 ## Deployment
 
 Keep the five entry files and `.agents/` tracked on main. For a source bundle, run `git archive --format=zip --output=../Domino_Front-deploy.zip HEAD`. Deploy the resulting archive or a verified build artifact. A full Git checkout contains the agent files. Keep the deployment exclusions synchronized when adding an entry point.

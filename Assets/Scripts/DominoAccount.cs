@@ -14,9 +14,16 @@ public sealed partial class LocalDominoTable
         box.raycastTarget=true;
         var viewport=Node("Text area",0,0,572,56);
         viewport.SetParent(box.rectTransform,false);
+        viewport.anchorMin=Vector2.zero;
+        viewport.anchorMax=Vector2.one;
+        viewport.offsetMin=new Vector2(19,3);
+        viewport.offsetMax=new Vector2(-19,-3);
         viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
         var text=Label("",0,0,570,27,Dark);
         text.rectTransform.SetParent(viewport,false);
+        text.rectTransform.anchorMin=Vector2.zero;
+        text.rectTransform.anchorMax=Vector2.one;
+        text.rectTransform.offsetMin=text.rectTransform.offsetMax=Vector2.zero;
         text.alignment=TextAlignmentOptions.MidlineLeft;
         text.richText=false;
         text.textWrappingMode=TextWrappingModes.NoWrap;
@@ -24,6 +31,7 @@ public sealed partial class LocalDominoTable
         field.targetGraphic=box;
         field.textViewport=viewport;
         field.textComponent=text;
+        field.fontAsset=text.font;
         field.richText=false;
         field.characterLimit=secret?72:254;
         if(secret) field.contentType=TMP_InputField.ContentType.Password;
@@ -42,8 +50,10 @@ public sealed partial class LocalDominoTable
         passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?-63:-1,true);
         if(!registering) RecoveryLink("Forgot password?",0,true);
         var note=Label(accountMessage??(registering?"By registering, you agree to our Terms of Service & zero-tolerance chat rules.":"Guests save solo progress on this device. Create an account for live matches, friends & custom characters."),0,-138,700,19,Mint);
+        note.rectTransform.sizeDelta=new Vector2(680,48);
+        note.textWrappingMode=TextWrappingModes.Normal;
         note.enableAutoSizing=true;
-        note.fontSizeMin=13;
+        note.fontSizeMin=16;
         ActionButton(submitting?"Please wait":registering?"Register":"Sign in",0,-200,()=>SubmitAccount());
         ActionButton(registering?"Sign in":"Register",-147,-290,()=>{
             if(submitting)return;
