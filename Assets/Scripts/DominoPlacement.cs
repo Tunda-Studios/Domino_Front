@@ -32,7 +32,7 @@ public sealed partial class LocalDominoTable
         Play(tile,left);
     }
 
-    void Target(float x,float y,bool left,int direction,float inset,bool opening=false)
+    void Target(float x,float y,bool left,Vector2 direction,float inset,bool opening=false)
     {
         string name=opening?"Opening":left?"Left end":"Right end";
         string value=opening?"Place here":(left?Game.Left:Game.Right).ToString();
@@ -48,7 +48,10 @@ public sealed partial class LocalDominoTable
         if(!valid)return;
 
         // Include the exposed pip half. A lone tile splits exactly at its center.
-        var hit=Box(name,x-direction*inset*.5f,y,opening?240:78+inset,100,Color.clear);
+        Vector2 hitCenter=new Vector2(x,y)-direction*(inset*0.5f);
+        float hitW=opening ? 240f : (Mathf.Abs(direction.x)>0.5f ? 78f+inset : 100f);
+        float hitH=opening ? 100f : (Mathf.Abs(direction.y)>0.5f ? 78f+inset : 100f);
+        var hit=Box(name,hitCenter.x,hitCenter.y,hitW,hitH,Color.clear);
         destinations.Add(new Destination{left=left,hit=hit.rectTransform,glow=glow});
         Click(hit,()=>Place(left));
     }

@@ -37,11 +37,18 @@ public sealed partial class LocalDominoTable
                  n * 0.45f * Mathf.Exp(-t * 28f)) * Mathf.Exp(-t * 14f)),
             BuildTone("SfxDraw", 0.07f, (t, n) =>
                 (Mathf.Sin(2f * Mathf.PI * (520f + 220f * t / 0.07f) * t) * 0.45f + n * 0.18f) * Mathf.Exp(-t * 42f)),
-            BuildTone("SfxPass", 0.16f, (t, n) =>
+            BuildTone("SfxKnock", 0.28f, (t, n) =>
             {
-                float a = Mathf.Exp(-t * 55f);
-                float b = t > 0.075f ? Mathf.Exp(-(t - 0.075f) * 55f) : 0f;
-                return (Mathf.Sin(2f * Mathf.PI * 260f * t) * 0.55f + n * 0.2f) * (a + b * 0.85f);
+                float Knock(float dt, float pitchScale)
+                {
+                    if (dt < 0f) return 0f;
+                    float bodyFreq = (210f - 45f * Mathf.Min(1f, dt / 0.045f)) * pitchScale;
+                    float body = Mathf.Sin(2f * Mathf.PI * bodyFreq * dt) * 0.62f * Mathf.Exp(-dt * 36f);
+                    float wood = Mathf.Sin(2f * Mathf.PI * (540f * pitchScale) * dt) * 0.28f * Mathf.Exp(-dt * 68f);
+                    float tap = n * 0.36f * Mathf.Exp(-dt * 140f);
+                    return body + wood + tap;
+                }
+                return Knock(t, 1f) + Knock(t - 0.125f, 0.94f) * 0.92f;
             }),
             BuildTone("SfxTurn", 0.22f, (t, _) =>
             {

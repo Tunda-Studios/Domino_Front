@@ -34,7 +34,7 @@ public sealed partial class LocalDominoTable
         Label("ROOM  "+room.Substring(room.Length-6).ToUpperInvariant()+"     /     "+moves.Count+
             (moves.Count==1?" ACTION":" ACTIONS"),0,330,800,22,Mint,true);
         Box("Recap banner",0,246,814,104,skips>0?Gold:new Color32(22,79,79,255));
-        Label(skips>0?"YOU WERE SKIPPED"+(skips>1?"  x"+skips:""):"Table activity",0,265,790,37,skips>0?Dark:Paper,true);
+        Label(skips>0?"YOU KNOCKED"+(skips>1?"  x"+skips:""):"Table activity",0,265,790,37,skips>0?Dark:Paper,true);
         Label(skips>0?"None of your tiles matched either open end.": "Here are the moves since your last visit.",
             0,222,792,23,skips>0?Dark:Mint);
 
@@ -56,7 +56,7 @@ public sealed partial class LocalDominoTable
             if(m["drawn"]!=null) detail="Drew "+m["drawn"]+" tiles";
             else if(skip){
                 var ends=m["ends"] as JArray;
-                detail=ends==null?"Skipped  /  No match":"Skipped  /  Ends "+ends[0]+" and "+ends[1];
+                detail=ends==null?"Knocked  /  No match":"Knocked  /  Ends "+ends[0]+" and "+ends[1];
             }else{
                 var tile=m["tile"];
                 detail=tile[0]+" | "+tile[1]+"     "+((string)m["side"]=="left"?"Left":"Right");
