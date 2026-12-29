@@ -60,6 +60,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     static readonly Color Paper = new Color32(254,248,227,255);
     static readonly Color Mint = new Color32(165,209,196,255);
     static readonly Color Shade = new Color(0,0,0,.28f);
+    static readonly Color SixRed = new Color32(175,22,38,255);
+    static readonly Color SixRedBright = new Color32(255,86,86,255);
+    static readonly Color SixRedTint = new Color32(255,210,210,255);
 
     public CutthroatMatch Game { get; private set; }
     Canvas rootCanvas;
@@ -859,6 +862,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         });
         if(gameSettings){GameSettingsScreen();return;}
         CheckDeal();
+        bool showSix = Game.Finished && Game.MatchOver && Game.SixedSeats.Count > 0 && !finishing;
+        bool localSixed = showSix && Game.IsSixed(0);
         float span = Mathf.Min(460,(w-64)/(Game.Seats-1));
         for (int i=1;i<Game.Seats;i++)
         {
@@ -879,7 +884,16 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 float tileX=x+(j-(count-1)*.5f)*(width+4);
                 Box("Seat "+i+" back "+j,tileX,top-181,width,width*2,Color.white,art.Back(themes[i]));
             }
-            if(i==knockedSeat && Time.unscaledTime<knockedUntil)
+            if(showSix && Game.IsSixed(i))
+            {
+                float badgeW=Mathf.Min(180,span-36);
+                Box("Sixed Rim "+i,x,top-181,badgeW+4,44,localSixed ? SixRedBright : Brass);
+                Box("Sixed "+i,x,top-181,badgeW,38,localSixed ? SixRed : Gold);
+                var sLabel=Label("GOT SIX!",x,top-181,badgeW-12,22,localSixed ? Paper : Dark,true);
+                sLabel.enableAutoSizing=true;
+                sLabel.fontSizeMin=13;
+            }
+            else if(i==knockedSeat && Time.unscaledTime<knockedUntil)
             {
                 float badgeW=Mathf.Min(180,span-36);
                 Box("Knocked "+i,x,top-181,badgeW,40,Plum);
@@ -892,9 +906,22 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(!dealing)DrawBoard(36,h-556);
         float bottom = -top;
         Box("Rack",0,bottom+108,w+60,216,Dark);
-        Box("Rail",0,bottom+216,w+60,3,Gold);
-        Label((Session?.DisplayName??"YOU")+"    /    "+DominoArt.Titles[themes[0]]+"    /    "+Score(0),0,bottom+197,560,22,Gold,true);
-        if(!Game.Finished && knockedSeat==0 && Time.unscaledTime<knockedUntil)
+        Box("Rail",0,bottom+216,w+60,3,localSixed ? SixRedBright : Gold);
+        float rackTitleW = localSixed ? (Session!=null ? Mathf.Min(420,Mathf.Max(140,w-500)) : Mathf.Min(560,Mathf.Max(140,w-440))) : 560;
+        var rackTitle=Label((Session?.DisplayName??"YOU")+"    /    "+DominoArt.Titles[themes[0]]+"    /    "+Score(0),0,bottom+197,rackTitleW,22,localSixed ? SixRedBright : Gold,true);
+        rackTitle.enableAutoSizing=true;
+        rackTitle.fontSizeMin=13;
+        if(localSixed)
+        {
+            float badgeX = Session!=null ? -w/2+159 : w/2-115;
+            float badgeW = Session!=null ? 166 : 190;
+            Box("Sixed Rim 0",badgeX,bottom+195,badgeW+4,38,SixRedBright);
+            Box("Sixed 0",badgeX,bottom+195,badgeW,32,SixRed);
+            var sLabel=Label("YOU GOT SIX!",badgeX,bottom+195,badgeW-10,18,Paper,true);
+            sLabel.enableAutoSizing=true;
+            sLabel.fontSizeMin=11;
+        }
+        else if(!Game.Finished && knockedSeat==0 && Time.unscaledTime<knockedUntil)
         {
             Box("Knocked 0",w/2-115,bottom+195,190,34,Plum);
             var kLabel=Label("YOU KNOCKED!",w/2-115,bottom+195,178,19,Gold,true);
@@ -930,6 +957,38 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (finishing) return;
         if (Game.Finished)
         {
+            if (showSix)
+            {
+                var sixedNames = new System.Collections.Generic.List<string>();
+                var otherNames = new System.Collections.Generic.List<string>();
+                for (int i = 0; i < Game.SixedSeats.Count; i++)
+                {
+                    int seat = Game.SixedSeats[i];
+                    if (seat < 0 || seat >= Game.Seats || seat >= Names.Length) continue;
+                    sixedNames.Add(Names[seat]);
+                    if (seat != 0) otherNames.Add(Names[seat]);
+                }
+                if (localSixed || sixedNames.Count > 0)
+                {
+                    string headline = localSixed
+                        ? (otherNames.Count == 0 ? "YOU GOT SIX!" : "YOU & " + string.Join(" & ", otherNames) + " GOT SIX!")
+                        : string.Join(" & ", sixedNames) + " GOT SIX!";
+                    string subtitle = localSixed ? "0 wins — Six-Love!" : "Six-Love!";
+                    float bannerW = Mathf.Min(760, w - 60);
+                    float bannerH = 112;
+                    float bannerY = 36;
+                    Box("SixLove shadow", 0, bannerY - 4, bannerW + 12, bannerH + 12, new Color(0, 0, 0, .5f));
+                    Box("SixLove border", 0, bannerY, bannerW + 10, bannerH + 10, localSixed ? SixRedBright : Gold);
+                    if (!localSixed) Box("SixLove trim", 0, bannerY, bannerW + 2, bannerH + 2, Oak);
+                    Box("SixLove panel", 0, bannerY, localSixed ? bannerW : bannerW - 6, localSixed ? bannerH : bannerH - 6, localSixed ? SixRed : Gold);
+                    var sixHead = Label(headline, 0, bannerY + 18, bannerW - 36, 40, localSixed ? Paper : Dark, true);
+                    sixHead.enableAutoSizing = true;
+                    sixHead.fontSizeMin = 20;
+                    var sixSub = Label(subtitle, 0, bannerY - 26, bannerW - 36, 22, localSixed ? SixRedTint : Oak, true);
+                    sixSub.enableAutoSizing = true;
+                    sixSub.fontSizeMin = 14;
+                }
+            }
             string result = Game.Winner<0 ? "Blocked  /  No point" :
                 (Game.Winner==0 ? "You win" : Names[Game.Winner]+" wins")+(Game.MatchOver ? " the match!" : " the round!");
             Label(result,-135,bar+7,500,32,Paper,true);

@@ -9,6 +9,8 @@ public sealed class CutthroatMatch
     public readonly List<Domino>[] Hands = new List<Domino>[4];
     public readonly List<Domino> Board = new List<Domino>();
     public readonly int[] Wins = new int[4];
+    public readonly List<int> SixedSeats = new List<int>();
+    public bool IsSixed(int seat) => SixedSeats.Contains(seat);
     public int Seats {get;private set;}=4;
     public int Stock {get;private set;}
     public int OpeningLeft {get;private set;}=6;
@@ -50,6 +52,18 @@ public sealed class CutthroatMatch
         }
         string winner = (string)state["lastRoundWinnerUserId"];
         Winner = winner==null ? -1 : seats[winner];
+        if (state["sixedPlayerIds"] is JArray sixed)
+        {
+            foreach (var id in sixed)
+            {
+                string uid = (string)id;
+                if (uid != null && seats.TryGetValue(uid, out int s) && !SixedSeats.Contains(s))
+                    SixedSeats.Add(s);
+            }
+        }
+        if (MatchOver && SixedSeats.Count == 0)
+            for (int i = 0; i < Seats; i++)
+                if (Wins[i] == 0) SixedSeats.Add(i);
         foreach (var t in players[local]["hand"]) Hands[0].Add(new Domino((int)t["left"],(int)t["right"]));
         foreach (var t in state["board"])
             Board.Add(new Domino((int)t["left"],(int)t["right"],seats[(string)t["playedBy"]].ToString()));
@@ -66,6 +80,7 @@ public sealed class CutthroatMatch
     public void Deal()
     {
         if (Round > 0 && (!Finished || MatchOver)) return;
+        if (Round == 0) SixedSeats.Clear();
         Round++;
         Finished = false;
         Board.Clear();
@@ -131,6 +146,10 @@ public sealed class CutthroatMatch
         Finished = true;
         Winner = seat;
         if (seat >= 0) Wins[seat]++;
+        SixedSeats.Clear();
+        if (MatchOver)
+            for (int i = 0; i < Seats; i++)
+                if (Wins[i] == 0) SixedSeats.Add(i);
     }
 
     public Domino Pick()
