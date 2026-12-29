@@ -106,10 +106,10 @@ jobs:
 
       - name: Add 8 GB swap space for Unity Linux build
         run: |
-          sudo fallocate -l 8G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo fallocate -l 8G /unity_swapfile
+          sudo chmod 600 /unity_swapfile
+          sudo mkswap /unity_swapfile
+          sudo swapon /unity_swapfile
           free -h
 
       - name: Build Unity iOS Xcode project
