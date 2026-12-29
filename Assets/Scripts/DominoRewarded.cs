@@ -12,6 +12,8 @@ public sealed partial class LocalDominoTable
         public bool production = false;
         public string android = "";
         public string ios = "";
+        public string interstitialAndroid = "";
+        public string interstitialIos = "";
     }
 
 #if UNITY_IOS && !UNITY_EDITOR
@@ -22,9 +24,13 @@ public sealed partial class LocalDominoTable
     Task<bool> consentUpdate;
     string rewardMessage;
     DominoSession rewardOwner;
+    InterstitialAd matchEndAd;
+    bool matchEndAdLoading;
+    string lastMatchAdKey;
+    int matchAdSeq;
     static Task adsInitialization;
-    static bool rewardUnitResolved;
-    static string cachedRewardUnit;
+    static bool rewardUnitResolved, interstitialUnitResolved;
+    static string cachedRewardUnit, cachedInterstitialUnit;
 
     bool InRewardShop(DominoSession owner) =>
         this && home && !multiplayer && !waiting && !finishing && !accountScreen &&
@@ -51,6 +57,95 @@ public sealed partial class LocalDominoTable
         var unit=ios?config.ios:config.android;
         if (string.IsNullOrEmpty(unit) || unit.StartsWith("ca-app-pub-3940256099942544/")) return cachedRewardUnit=null;
         return cachedRewardUnit=System.Text.RegularExpressions.Regex.IsMatch(unit,@"^ca-app-pub-[0-9]{16}/[0-9]{10}$") ? unit : null;
+    }
+
+    static string InterstitialUnit(out bool preview)
+    {
+        bool ios=Application.platform==RuntimePlatform.IPhonePlayer;
+        preview=Debug.isDebugBuild;
+        if (preview) return ios?"ca-app-pub-3940256099942544/4411468910":"ca-app-pub-3940256099942544/1033173712";
+        if (interstitialUnitResolved) return cachedInterstitialUnit;
+        interstitialUnitResolved=true;
+#if UNITY_IOS && !UNITY_EDITOR
+        if (DominoHasStoreReceipt()!=1) return cachedInterstitialUnit=null;
+#endif
+        var asset=Resources.Load<TextAsset>("RewardUnits");
+        if (!asset) return cachedInterstitialUnit=null;
+        RewardUnits config;
+        try { config=JsonUtility.FromJson<RewardUnits>(asset.text); }
+        catch (ArgumentException) { return cachedInterstitialUnit=null; }
+        if (config==null || !config.production) return cachedInterstitialUnit=null;
+        var unit=ios?config.interstitialIos:config.interstitialAndroid;
+        if (string.IsNullOrEmpty(unit) || unit.StartsWith("ca-app-pub-3940256099942544/")) return cachedInterstitialUnit=null;
+        return cachedInterstitialUnit=System.Text.RegularExpressions.Regex.IsMatch(unit,@"^ca-app-pub-[0-9]{16}/[0-9]{10}$") ? unit : null;
+    }
+
+    async void PreloadMatchEndAd()
+    {
+        if (!this || !Application.isMobilePlatform || matchEndAdLoading || matchEndAd!=null) return;
+        var unit=InterstitialUnit(out _);
+        if (unit==null || !ConsentInformation.CanRequestAds()) return;
+        matchEndAdLoading=true;
+        try
+        {
+            if (adsInitialization==null || adsInitialization.IsFaulted) adsInitialization=InitializeRewardAds();
+            await adsInitialization;
+            if (!this || !ConsentInformation.CanRequestAds() || matchEndAd!=null) return;
+            var loaded=new TaskCompletionSource<InterstitialAd>();
+            InterstitialAd.Load(unit,new AdRequest(),(value,failure)=>{
+                if (!loaded.TrySetResult(failure==null?value:null) || failure!=null) value?.Destroy();
+            });
+            InterstitialAd ad;
+            try { ad=await AwaitAd(loaded.Task); }
+            finally { loaded.TrySetCanceled(); }
+            if (!this || matchEndAd!=null) { ad?.Destroy(); return; }
+            matchEndAd=ad;
+        }
+        catch (Exception) { }
+        finally { matchEndAdLoading=false; }
+    }
+
+    async void ShowMatchEndAdThen(Action after)
+    {
+        if (rewardBusy) return;
+        if (matchEndAd!=null && !matchEndAd.CanShowAd()) DisposeMatchEndAd();
+        string key=(roomId??("offline-"+matchAdSeq))+":"+(Game?.Round??0);
+        if (!Application.isMobilePlatform || Game?.MatchOver!=true || key==lastMatchAdKey ||
+            matchEndAd==null || !matchEndAd.CanShowAd() || !ConsentInformation.CanRequestAds())
+        {
+            PreloadMatchEndAd();
+            after?.Invoke();
+            return;
+        }
+        var ad=matchEndAd;
+        matchEndAd=null;
+        lastMatchAdKey=key;
+        rewardBusy=true;
+        try
+        {
+            var closed=new TaskCompletionSource<bool>();
+            ad.OnAdFullScreenContentClosed+=()=>closed.TrySetResult(true);
+            ad.OnAdFullScreenContentFailed+=_=>closed.TrySetResult(false);
+            ad.Show();
+            await AwaitAd(closed.Task,120);
+        }
+        catch (Exception) { }
+        finally
+        {
+            ad.Destroy();
+            rewardBusy=false;
+            if (this)
+            {
+                PreloadMatchEndAd();
+                after?.Invoke();
+            }
+        }
+    }
+
+    void DisposeMatchEndAd()
+    {
+        matchEndAd?.Destroy();
+        matchEndAd=null;
     }
 
     void RewardOffer(float x,float y)
@@ -82,10 +177,12 @@ public sealed partial class LocalDominoTable
 
     async void RestoreAdPrivacy()
     {
-        if (!Application.isMobilePlatform || RewardUnit(out _)==null) return;
+        if (!Application.isMobilePlatform || (RewardUnit(out _)==null && InterstitialUnit(out _)==null)) return;
         consentUpdate=RefreshAdPrivacy();
         await consentUpdate;
-        if (this && (profileOpen || InRewardShop(Session))) Draw();
+        if (!this) return;
+        PreloadMatchEndAd();
+        if (profileOpen || InRewardShop(Session)) Draw();
     }
 
     async Task<bool> RefreshAdPrivacy()

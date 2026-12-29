@@ -11,7 +11,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     int ruleTargetWins = 6;
     int ruleQuickSeconds = 300;
     int ruleBlitzSeconds = 60;
-    int[] rulePrivateTimers = {86400, 3600, 300, 60};
+    int[] rulePrivateTimers = {86400, 36000, 3600, 300, 60};
     int ruleLeaderboardLimit = 5;
     int chatMaxLength = 160;
 
@@ -290,11 +290,25 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     string error;
     bool wasLive;
 
-    bool rooms, multiplayer, waiting, expired, host, wasLobby;
-    int duration=86400, seated, lobbyMode, lobbySeats=4, openDropdown=-1, waitingPrevSeated;
+    bool rooms, multiplayer, waiting, expired, host, wasLobby, customTimer;
+    int duration=86400, seated, lobbyMode, lobbySeats=4, openDropdown=-1, waitingPrevSeated, customTimeUnit=1;
     int lobbySection { set => openDropdown = value; }
     readonly System.Collections.Generic.List<string> waitingKnownNames = new System.Collections.Generic.List<string>();
-    string roomId, deadline, roomHint, matchRule="cutthroat", enteredRoomCode="";
+    string roomId, deadline, roomHint, matchRule="cutthroat", enteredRoomCode="", customTimeText="10";
+
+    int EffectivePrivateTimer()
+    {
+        if (!customTimer) return duration;
+        if (int.TryParse((customTimeText ?? "").Trim(), out int val) && val > 0)
+        {
+            long unit = customTimeUnit == 0 ? 60L : customTimeUnit == 1 ? 3600L : 86400L;
+            long total = (long)val * unit;
+            if (total < 30L) return 30;
+            if (total > 604800L) return 604800;
+            return (int)total;
+        }
+        return duration;
+    }
     int capacity=4;
     bool quickRoom, blitz;
     TextMeshProUGUI blitzLabel;
@@ -343,7 +357,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         rooms=true;openDropdown=-1;Draw();
     }
 
-    void DropdownField(int id,string label,string value,float y,bool enabled=true)
+    TextMeshProUGUI DropdownField(int id,string label,string value,float y,bool enabled=true)
     {
         bool open=openDropdown==id;
         var lbl=Label(label,-265,y,220,22,Mint,true);
@@ -358,6 +372,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         val.enableAutoSizing=true;
         val.fontSizeMin=14;
         Label(open?"^":"v",346,y,44,22,open?Gold:Mint,true);
+        return val;
     }
 
     void DropdownMenu(float anchorY,string[] items,int selectedIdx,System.Action<int> onPick)
@@ -471,28 +486,90 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             });
         }
 
+        bool showCustom=lobbyMode==3 && customTimer;
+        TextMeshProUGUI timerDropVal=null;
         if(lobbyMode==3)
         {
-            string timerVal=duration==ruleBlitzSeconds?"Blitz "+FormatDuration(duration):FormatDuration(duration);
-            DropdownField(3,"Turn timer",timerVal,-92);
+            string timerVal=customTimer
+                ?"Custom ("+FormatDuration(EffectivePrivateTimer())+")"
+                :(duration==ruleBlitzSeconds?"Blitz "+FormatDuration(duration):FormatDuration(duration));
+            timerDropVal=DropdownField(3,"Turn timer",timerVal,-92);
         }
 
+        if(showCustom)
+        {
+            var cLbl=Label("Custom",-265,-150,220,22,Mint,true);
+            cLbl.alignment=TextAlignmentOptions.MidlineLeft;
+            cLbl.enableAutoSizing=true;
+            cLbl.fontSizeMin=15;
+
+            var inputBox=Box("Custom time field",-33,-150,210,50,Paper);
+            inputBox.raycastTarget=true;
+            var viewport=Node("Text area",0,0,182,44);
+            viewport.SetParent(inputBox.rectTransform,false);
+            viewport.anchorMin=Vector2.zero;
+            viewport.anchorMax=Vector2.one;
+            viewport.offsetMin=new Vector2(14,3);
+            viewport.offsetMax=new Vector2(-14,-3);
+            viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            var inputText=Label("",0,0,180,24,Dark,true);
+            inputText.rectTransform.SetParent(viewport,false);
+            inputText.rectTransform.anchorMin=Vector2.zero;
+            inputText.rectTransform.anchorMax=Vector2.one;
+            inputText.rectTransform.offsetMin=inputText.rectTransform.offsetMax=Vector2.zero;
+            inputText.alignment=TextAlignmentOptions.MidlineLeft;
+            inputText.richText=false;
+            inputText.textWrappingMode=TextWrappingModes.NoWrap;
+            var customInput=inputBox.gameObject.AddComponent<TMP_InputField>();
+            customInput.targetGraphic=inputBox;
+            customInput.textViewport=viewport;
+            customInput.textComponent=inputText;
+            customInput.fontAsset=inputText.font;
+            customInput.richText=false;
+            customInput.shouldHideMobileInput=true;
+            customInput.contentType=TMP_InputField.ContentType.IntegerNumber;
+            customInput.characterLimit=4;
+            customInput.text=customTimeText;
+
+            string unitText=customTimeUnit==0?"min":customTimeUnit==1?"hours":"days";
+            Box("Unit rim",160,-150,164,54,new Color32(28,88,92,255));
+            var unitBtn=Box("Unit btn",160,-150,160,50,Velvet);
+            Click(unitBtn,()=>{customTimeUnit=(customTimeUnit+1)%3;Draw();});
+            Label(unitText,160,-150,148,22,Paper,true);
+
+            var previewLbl=Label(FormatDuration(EffectivePrivateTimer()),313,-150,130,20,Gold,true);
+            previewLbl.alignment=TextAlignmentOptions.MidlineRight;
+            previewLbl.enableAutoSizing=true;
+            previewLbl.fontSizeMin=13;
+
+            customInput.onValueChanged.AddListener(value=>{
+                customTimeText=value;
+                string formatted=FormatDuration(EffectivePrivateTimer());
+                previewLbl.text=formatted;
+                if(timerDropVal) timerDropVal.text="Custom ("+formatted+")";
+            });
+        }
+
+        float ctaY=showCustom?-216f:-188f;
+        float utilY=showCustom?-284f:-270f;
+        float hintY=showCustom?-342f:-336f;
+
         if(lobbyMode==0)
-            HomeButton("Find Quick Match",0,-188,380,Gold,Dark,()=>{
+            HomeButton("Find Quick Match",0,ctaY,380,Gold,Dark,()=>{
                 if(!signedIn){OpenCreateAccount(livePrompt);return;}
                 Session.Request("quick",seconds:ruleQuickSeconds,matchRule:matchRule);
             });
         else if(lobbyMode==1)
-            HomeButton("Start Blitz",0,-188,380,Gold,Dark,()=>{
+            HomeButton("Start Blitz",0,ctaY,380,Gold,Dark,()=>{
                 if(!signedIn){OpenCreateAccount(livePrompt);return;}
                 Session.Request("quick",seconds:ruleBlitzSeconds,matchRule:matchRule);
             });
         else if(lobbyMode==2)
-            HomeButton("Start Solo Practice",0,-188,380,Gold,Dark,()=>Session.Request("new",seats:lobbySeats,matchRule:matchRule));
+            HomeButton("Start Solo Practice",0,ctaY,380,Gold,Dark,()=>Session.Request("new",seats:lobbySeats,matchRule:matchRule));
         else if(lobbyMode==3)
-            HomeButton("Create Private Room",0,-188,380,Gold,Dark,()=>Session.Request("host",seconds:duration,seats:lobbySeats,matchRule:matchRule));
+            HomeButton("Create Private Room",0,ctaY,380,Gold,Dark,()=>Session.Request("host",seconds:EffectivePrivateTimer(),seats:lobbySeats,matchRule:matchRule));
         else
-            HomeButton("Join Room",0,-188,380,Gold,Dark,()=>{
+            HomeButton("Join Room",0,ctaY,380,Gold,Dark,()=>{
                 string id=(enteredRoomCode??"").Trim();
                 if(string.IsNullOrEmpty(id)) id=(GUIUtility.systemCopyBuffer??"").Trim();
                 if(!System.Text.RegularExpressions.Regex.IsMatch(id,"^[0-9a-fA-F]{24}$")){
@@ -507,16 +584,16 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
         if(signedIn)
         {
-            HomeButton("My tables",-130,-270,220,Velvet,Paper,OpenInbox);
-            HomeButton("Friends",130,-270,220,Velvet,Paper,OpenFriends);
+            HomeButton("My tables",-130,utilY,220,Velvet,Paper,OpenInbox);
+            HomeButton("Friends",130,utilY,220,Velvet,Paper,OpenFriends);
         }
         else
         {
-            HomeButton("Create account",-130,-270,220,Gold,Dark,()=>OpenCreateAccount(livePrompt));
-            HomeButton("Friends",130,-270,220,Velvet,Paper,OpenFriends);
+            HomeButton("Create account",-130,utilY,220,Gold,Dark,()=>OpenCreateAccount(livePrompt));
+            HomeButton("Friends",130,utilY,220,Velvet,Paper,OpenFriends);
         }
 
-        Label(roomHint??(expired?"Previous turn expired":"Choose your options above and tap Start."),0,-336,810,20,roomHint!=null?Gold:Mint);
+        Label(roomHint??(expired?"Previous turn expired":"Choose your options above and tap Start."),0,hintY,810,20,roomHint!=null?Gold:Mint);
 
         if(openDropdown==0)
             DropdownMenu(178,new[]{"Cut-Throat (All Breakout)","First to "+ruleTargetWins},isCutthroat?0:1,i=>{matchRule=i==0?"cutthroat":"first_to_6";});
@@ -531,15 +608,32 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             DropdownMenu(-8,new[]{"2 Players (14 in stock)","3 Players (7 in stock)","4 Players (Block)"},lobbySeats-2,i=>{lobbySeats=i+2;});
         else if(openDropdown==3 && lobbyMode==3)
         {
-            var timerLabels=new string[rulePrivateTimers.Length];
-            int timerIdx=System.Array.IndexOf(rulePrivateTimers,duration);
+            var timerLabels=new string[rulePrivateTimers.Length+1];
+            int timerIdx=customTimer?rulePrivateTimers.Length:System.Array.IndexOf(rulePrivateTimers,duration);
             if(timerIdx<0) timerIdx=0;
             for(int i=0;i<rulePrivateTimers.Length;i++)
             {
                 int sec=rulePrivateTimers[i];
                 timerLabels[i]=sec==ruleBlitzSeconds?"Blitz "+FormatDuration(sec):FormatDuration(sec);
             }
-            DropdownMenu(-92,timerLabels,timerIdx,i=>{duration=rulePrivateTimers[i];});
+            timerLabels[rulePrivateTimers.Length]="Custom time...";
+            DropdownMenu(-92,timerLabels,timerIdx,i=>{
+                if(i<rulePrivateTimers.Length)
+                {
+                    customTimer=false;
+                    duration=rulePrivateTimers[i];
+                }
+                else
+                {
+                    customTimer=true;
+                    if(!int.TryParse((customTimeText??"").Trim(),out int curVal) || curVal<=0)
+                    {
+                        if(duration>=86400 && duration%86400==0){customTimeUnit=2;customTimeText=(duration/86400).ToString();}
+                        else if(duration>=3600 && duration%3600==0){customTimeUnit=1;customTimeText=(duration/3600).ToString();}
+                        else{customTimeUnit=0;customTimeText=Mathf.Max(1,duration/60).ToString();}
+                    }
+                }
+            });
         }
     }
 
@@ -674,6 +768,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         activeModeTip=null;
         LoadBotNames();
         for (int i=0;i<3;i++) Names[i+1]=botNames[i];
+        matchAdSeq++;
         Game=new CutthroatMatch(targetWins: ruleTargetWins, matchRule: matchRule);
         nextMove=Time.unscaledTime+1;
         Draw();
@@ -707,6 +802,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         ClearToast();
         CloseChat();
         CloseCheckout();
+        DisposeMatchEndAd();
         Session?.Dispose();
         art?.Dispose();
         if (sfxClips != null)
@@ -878,15 +974,41 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
     void Continue()
     {
-        if (!Game.Finished) return;
+        if (Game == null || !Game.Finished) return;
+        if (Game.MatchOver) { PlayAgain(); return; }
         knockedSeat = -1;
-        if (multiplayer && Game.MatchOver) { rooms=true;openDropdown=-1;Draw();return; }
-        if (Session!=null) { Session.Request(Game.MatchOver ? "new" : "deal",seats:Game.Seats,matchRule:Game.MatchOver ? matchRule : null); return; }
-        if (Game.MatchOver) Game = new CutthroatMatch(targetWins: ruleTargetWins, matchRule: matchRule);
-        else Game.Deal();
+        if (Session != null) { Session.Request("deal", seats: Game.Seats); return; }
+        Game.Deal();
         recent = "";
         nextMove = Time.unscaledTime + 1;
         Draw();
+    }
+
+    void PlayAgain()
+    {
+        if (Game == null || !Game.Finished) return;
+        knockedSeat = -1;
+        string rule = Game.MatchRule ?? matchRule;
+        if (Session == null)
+        {
+            matchAdSeq++;
+            Game = new CutthroatMatch(targetWins: ruleTargetWins, matchRule: rule);
+            recent = "";
+            nextMove = Time.unscaledTime + 1;
+            Draw();
+            return;
+        }
+        if (Session.Busy) return;
+        if (!multiplayer) Session.Request("new", seats: Game.Seats, matchRule: rule);
+        else if (quickRoom) Session.Request("quick", seconds: blitz ? ruleBlitzSeconds : ruleQuickSeconds, matchRule: rule);
+        else Session.Request("host", seconds: EffectivePrivateTimer(), seats: Game.Seats, matchRule: rule);
+    }
+
+    void GoToLobby()
+    {
+        knockedSeat = -1;
+        if (Session == null) { if (gameEndpoint != null) BeginAccount(); return; }
+        rooms = true; openDropdown = -1; roomHint = null; Draw();
     }
 
     RectTransform Node(string id,float x,float y,float width,float height)
@@ -1189,12 +1311,30 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
             string result = Game.Winner<0 ? "Blocked  /  No point" :
                 (Game.Winner==0 ? "You win" : Names[Game.Winner]+" wins")+(Game.MatchOver ? " the match!" : " the round!");
-            Label(result,-135,bar+7,500,32,Paper,true);
+            float resX = Game.MatchOver ? -195 : -135;
+            float resW = Game.MatchOver ? 390 : 500;
+            var resLabel = Label(result,resX,bar+7,resW,32,Paper,true);
+            if (Game.MatchOver) { resLabel.enableAutoSizing=true; resLabel.fontSizeMin=18; }
             if (Game.Winner>=0 && Game.Count(Game.Winner)>0)
-                Label("Blocked  /  Lowest pip total",-135,bar-25,490,22,Mint);
+            {
+                var subLabel = Label("Blocked  /  Lowest pip total",resX,bar-25,Game.MatchOver ? 390 : 490,22,Mint);
+                if (Game.MatchOver) { subLabel.enableAutoSizing=true; subLabel.fontSizeMin=14; }
+            }
             if (Session!=null)
                 Label("+"+((roundPaid??reward)+(Game.Winner==0 ? (winPaid??bonus) : 0))+" Coins",w/2-109,bottom+195,206,22,Gold,true);
-            ActionButton(Game.MatchOver ? (multiplayer ? "Rooms" : "New match") : "Next round",185,bar,Continue);
+            if (Game.MatchOver)
+            {
+                if (Session != null || gameEndpoint != null)
+                {
+                    HomeButton("Play again",125,bar,190,Gold,Dark,()=>ShowMatchEndAdThen(PlayAgain));
+                    HomeButton(Session != null ? "Lobby" : "Sign in",327,bar,156,Velvet,Paper,()=>ShowMatchEndAdThen(GoToLobby));
+                }
+                else
+                {
+                    HomeButton("Play again",185,bar,235,Gold,Dark,()=>ShowMatchEndAdThen(PlayAgain));
+                }
+            }
+            else ActionButton("Next round",185,bar,Continue);
         }
         else if (selected!=null)
         {
