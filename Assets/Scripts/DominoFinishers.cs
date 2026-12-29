@@ -336,11 +336,11 @@ public sealed partial class LocalDominoTable
         return currency=="Coins" || currency=="free";
     }
 
-    string Currency(int id) => (string)effects[id]["currency"];
+    string Currency(int id) => effects!=null && id>=0 && id<effects.Count ? (string)effects[id]["currency"] : "Coins";
 #if DOMINO_RUBIES
-    string PlacementCurrency(int id) => placements!=null && id<placements.Count ? (string)placements[id]["currency"] : id==0 ? "free" : id==3 ? "Rubies" : "Coins";
+    string PlacementCurrency(int id) => placements!=null && id>=0 && id<placements.Count ? (string)placements[id]["currency"] : id==0 ? "free" : id==3 ? "Rubies" : "Coins";
 #else
-    string PlacementCurrency(int id) => (string)placements?[id]?["currency"];
+    string PlacementCurrency(int id) => placements!=null && id>=0 && id<placements.Count ? (string)placements[id]["currency"] : "Coins";
 #endif
 
     void PlacementAction(int id)
@@ -507,97 +507,132 @@ public sealed partial class LocalDominoTable
 
     void ShowPlacements()
     {
-        Label("Plays on every domino you place on the table",0,212,840,21,Mint);
+        Label("Plays on every domino you place on the table",0,214,840,21,Mint);
         var offers=new System.Collections.Generic.List<int>();
         for(int i=0;i<PlacementNames.Length;i++)
             if (Visible(placements,i)) offers.Add(i);
+        const int cols=4;
+        const float stepX=210f, cardW=196f, cardH=340f, stepY=356f, topPad=14f, bottomPad=14f;
+        const float scrollTop=192f, scrollBottom=-200f, scrollWidth=864f;
+        int rows=offers.Count>0 ? (offers.Count+cols-1)/cols : 0;
+        float contentH=rows>0 ? topPad+bottomPad+cardH+(rows-1)*stepY : scrollTop-scrollBottom;
+        float totalH=Mathf.Max(scrollTop-scrollBottom,contentH);
+        var prevCounter=counter;
+        counter=ShopScroll("Placements scroll",scrollTop,scrollBottom,scrollWidth,contentH);
         for(int slot=0;slot<offers.Count;slot++)
         {
             int i=offers[slot], id=i;
-            float x=(slot-(offers.Count-1)*.5f)*210f;
+            int row=slot/cols, col=slot%cols;
+            int inRow=Mathf.Min(cols,offers.Count-row*cols);
+            float x=(col-(inRow-1)*.5f)*stepX;
+            float cy=totalH*.5f-topPad-cardH*.5f-row*stepY;
             var color=i==0 ? Mint : DominoImpact.Accent(i-1);
-            Box("Placement "+i,x,8,196,370,new Color32(21,64,68,255));
-            var nameLbl=Label(PlacementNames[i],x,158,184,24,color,true);
+            Box("Placement "+i,x,cy,cardW,cardH,new Color32(21,64,68,255));
+            var nameLbl=Label(PlacementNames[i],x,cy+138,184,24,color,true);
             nameLbl.enableAutoSizing=true;
             nameLbl.fontSizeMin=16;
-            var subLbl=Label(PlacementSubtitles[i],x,128,184,16,Mint);
+            var subLbl=Label(PlacementSubtitles[i],x,cy+110,184,16,Mint);
             subLbl.enableAutoSizing=true;
             subLbl.fontSizeMin=12;
             if(i>0){
-                var sample=Node("Placement sample "+i,x,54,1100,820).gameObject.AddComponent<DominoImpact>();
+                var sample=Node("Placement sample "+i,x,cy+40,1100,820).gameObject.AddComponent<DominoImpact>();
                 sample.raycastTarget=false;
-                sample.rectTransform.localScale=Vector3.one*.16f;
+                sample.rectTransform.localScale=Vector3.one*.15f;
                 sample.Sample(i-1,i==1 ? .46f : i==2 ? .21f : .33f);
             }
-            var face=Box("Placement face "+i,x,54,36,72,Color.white,art.Face(4,4,themes[0]));
+            var face=Box("Placement face "+i,x,cy+40,36,72,Color.white,art.Face(4,4,themes[0]));
             face.rectTransform.localRotation=Quaternion.Euler(0,0,-15);
-            HomeButton("Preview",x,-42,168,color,Dark,()=>PreviewPlacement(id));
+            HomeButton("Preview",x,cy-52,168,color,Dark,()=>PreviewPlacement(id));
             bool canAct=Session!=null && walletReady && !loading && equippedPlacement!=i;
             int pPrice=i<placementPrices.Length ? placementPrices[i] : 0;
             string text=i==equippedPlacement ? "Equipped" : Session==null ? "Preview only" :
-                !walletReady ? "..." : ownedPlacements[i] ? "Equip" : "Buy   "+pPrice+" "+PlacementCurrency(i);
-            if (canAct) Click(Box("Unlock placement "+id,x,-116,170,54,ownedPlacements[i] ? Mint : Gold),()=>PlacementAction(id));
-            var actLbl=Label(text,x,-116,164,20,canAct ? Dark : Mint,true);
+                !walletReady ? "..." : ownedPlacements[i] ? "Equip" : "Buy  "+pPrice+" "+PlacementCurrency(i);
+            if (canAct) Click(Box("Unlock placement "+id,x,cy-122,170,54,ownedPlacements[i] ? Mint : Gold),()=>PlacementAction(id));
+            var actLbl=Label(text,x,cy-122,164,20,canAct ? Dark : Mint,true);
             actLbl.enableAutoSizing=true;
-            actLbl.fontSizeMin=14;
+            actLbl.fontSizeMin=13;
         }
-        if(notice!=null) Label(notice,0,-212,840,20,Mint);
+        counter=prevCounter;
+        if(notice!=null) Label(notice,0,-224,840,20,Mint);
 #if DOMINO_RUBIES
-        Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
-        Label(store?.Busy==true ? "Pending..." : "Buy Rubies",156,-279,352,24,Paper,true);
+        Click(Box("Buy Rubies",156,-289,364,64,new Color32(167,29,75,255)),BuyRubies);
+        Label(store?.Busy==true ? "Pending..." : "Buy Rubies",156,-289,352,24,Paper,true);
         const int backX=-189;
 #else
         const int backX=0;
 #endif
-        ActionButton(home?"Home":"To table",backX,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"Home":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 
     void ShowFx()
     {
+        Label("Winning slam animations   /   Plays on your round-winning domino",0,214,840,20,Mint);
         var offers=new System.Collections.Generic.List<int>();
-        for(int i=0;i<SuperSlamId;i++)
+        for(int i=0;i<FxNames.Length;i++)
             if (Visible(effects,i)) offers.Add(i);
+        const int cols=3;
+        const float stepX=274f, cardW=256f, cardH=334f, stepY=350f, topPad=12f, bottomPad=14f;
+        const float scrollTop=192f, scrollBottom=-200f, scrollWidth=864f;
+        int rows=offers.Count>0 ? (offers.Count+cols-1)/cols : 0;
+        float contentH=rows>0 ? topPad+bottomPad+cardH+(rows-1)*stepY : scrollTop-scrollBottom;
+        float totalH=Mathf.Max(scrollTop-scrollBottom,contentH);
+        var prevCounter=counter;
+        counter=ShopScroll("Finishers scroll",scrollTop,scrollBottom,scrollWidth,contentH);
         for(int slot=0;slot<offers.Count;slot++)
         {
             int i=offers[slot], id=i;
-            float x=(slot-(offers.Count-1)*.5f)*270;
-            var color=DominoImpact.Accent(i);
-            Box("Finish",x,24,250,365,new Color32(21,64,68,255));
-            Label(FxNames[i],x,164,246,32,color,true);
-            var sample=Node("Effect sample",x,65,1100,820).gameObject.AddComponent<DominoImpact>();
-            sample.raycastTarget=false;
-            sample.rectTransform.localScale=Vector3.one*.205f;
-            sample.Sample(i,i==0 ? .46f : i==1 ? .21f : .33f);
-            var face=Box("Preview face",x,65,38,76,Color.white,art.Face(4,4,themes[0]));
-            face.rectTransform.localRotation=Quaternion.Euler(0,0,-15);
-            HomeButton("Preview",x,-35,220,color,Dark,()=>Preview(id));
+            int row=slot/cols, col=slot%cols;
+            int inRow=Mathf.Min(cols,offers.Count-row*cols);
+            float x=(col-(inRow-1)*.5f)*stepX;
+            float cy=totalH*.5f-topPad-cardH*.5f-row*stepY;
+            var color=i<SuperSlamId ? DominoImpact.Accent(i) : Gold;
+            Box("Finish "+i,x,cy,cardW,cardH,new Color32(21,64,68,255));
+            var nameLbl=Label(FxNames[i],x,cy+134,cardW-16,28,color,true);
+            nameLbl.enableAutoSizing=true;
+            nameLbl.fontSizeMin=18;
+            var subLbl=Label(FxSubtitles[i],x,cy+104,cardW-16,16,i>=SuperSlamId ? Gold : Mint,i>=SuperSlamId);
+            subLbl.enableAutoSizing=true;
+            subLbl.fontSizeMin=12;
+            if (i<SuperSlamId)
+            {
+                var sample=Node("Effect sample "+i,x,cy+36,1100,820).gameObject.AddComponent<DominoImpact>();
+                sample.raycastTarget=false;
+                sample.rectTransform.localScale=Vector3.one*.175f;
+                sample.Sample(i,i==0 ? .46f : i==1 ? .21f : .33f);
+                var face=Box("Preview face "+i,x,cy+36,36,72,Color.white,art.Face(4,4,themes[0]));
+                face.rectTransform.localRotation=Quaternion.Euler(0,0,-15);
+            }
+            else
+            {
+                var halo=Node("Effect sample "+i,x,cy+36,1100,820).gameObject.AddComponent<DominoImpact>();
+                halo.raycastTarget=false;
+                halo.rectTransform.localScale=Vector3.one*.155f;
+                halo.Sample(0,i==SuperSlamId ? .22f : .42f);
+                Box("Emblem rim "+i,x,cy+36,96,96,Brass);
+                Box("Emblem core "+i,x,cy+36,88,88,Velvet);
+                var face=Box("Preview face "+i,x,cy+36,38,76,Color.white,art.Face(6,6,themes[0]));
+                face.rectTransform.localRotation=Quaternion.Euler(0,0,i==SuperSlamId ? -22 : 18);
+            }
+            HomeButton("Preview",x,cy-52,220,color,Dark,()=>Preview(id));
             bool canAct=Session!=null && walletReady && !loading && equipped!=i;
+            int price=i<prices.Length ? prices[i] : 0;
             string text=i==equipped ? "Equipped" : Session==null ? "Preview only" :
-                !walletReady ? "..." : owned[i] ? "Equip" : "Buy   "+prices[i]+" "+Currency(i);
-            if (canAct) Click(Box("Unlock "+id,x,-107,222,54,owned[i] ? Mint : Gold),()=>ShopAction(id));
-            Label(text,x,-107,220,22,canAct ? Dark : Mint,true);
+                !walletReady ? "..." : owned[i] ? "Equip" : price>0 ? "Buy  "+price+" "+Currency(i) : "Free";
+            if (canAct) Click(Box("Unlock "+id,x,cy-120,222,54,owned[i] ? Mint : Gold),()=>ShopAction(id));
+            var actLbl=Label(text,x,cy-120,214,21,canAct ? Dark : Mint,true);
+            actLbl.enableAutoSizing=true;
+            actLbl.fontSizeMin=13;
         }
-        for(int i=SuperSlamId;i<=RoofId;i++){
-            if(!Visible(effects,i)) continue;
-            int id=i;
-            float x=i==SuperSlamId?-205:205;
-            bool available=Session!=null && walletReady && !loading;
-            bool active=equipped==id;
-            string actionLabel=active?"Equipped":!available?(owned[id]?"Owned":prices[id]>0?prices[id]+" "+Currency(id):"Free"):
-                owned[id]?"Equip":prices[id]+" "+Currency(id);
-            HomeButton(FxNames[id],x-78,-202,236,Gold,Dark,()=>Preview(id));
-            HomeButton(actionLabel,x+123,-202,148,active?Velvet:owned[id]?Mint:Gold,
-                active?Paper:Dark,available && !active?()=>ShopAction(id):null);
-        }
-        Label(notice ?? "Winning slam animations   /   Plays on your round-winning domino",0,218,840,20,Mint);
+        counter=prevCounter;
+        if(notice!=null) Label(notice,0,-224,840,20,Mint);
 #if DOMINO_RUBIES
-        Click(Box("Buy Rubies",156,-279,364,64,new Color32(167,29,75,255)),BuyRubies);
+        Click(Box("Buy Rubies",156,-289,364,64,new Color32(167,29,75,255)),BuyRubies);
         Label(store?.Busy==true ? "Pending..." : "Buy Rubies",
-            156,-279,352,24,Paper,true);
+            156,-289,352,24,Paper,true);
         const int backX=-189;
 #else
         const int backX=0;
 #endif
-        ActionButton(home?"Home":"To table",backX,-279,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"Home":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 }

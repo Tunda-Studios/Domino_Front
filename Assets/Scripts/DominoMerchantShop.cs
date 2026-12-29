@@ -125,6 +125,36 @@ public sealed partial class LocalDominoTable
         Draw();
     }
 
+    RectTransform ShopScroll(string name,float topY,float bottomY,float width,float contentHeight)
+    {
+        float viewportHeight=Mathf.Max(1f,topY-bottomY);
+        var viewport=Node(name,0,(topY+bottomY)*.5f,width,viewportHeight);
+        var hit=viewport.gameObject.AddComponent<Image>();
+        hit.color=new Color(0,0,0,0);
+        hit.raycastTarget=true;
+        viewport.gameObject.AddComponent<RectMask2D>();
+
+        var content=(RectTransform)new GameObject(name+" content",typeof(RectTransform)).transform;
+        content.SetParent(viewport,false);
+        content.anchorMin=new Vector2(.5f,1f);
+        content.anchorMax=new Vector2(.5f,1f);
+        content.pivot=new Vector2(.5f,1f);
+        content.anchoredPosition=Vector2.zero;
+        content.sizeDelta=new Vector2(width,Mathf.Max(viewportHeight,contentHeight));
+
+        var scroll=viewport.gameObject.AddComponent<ScrollRect>();
+        scroll.horizontal=false;
+        scroll.vertical=true;
+        scroll.movementType=ScrollRect.MovementType.Elastic;
+        scroll.inertia=true;
+        scroll.decelerationRate=.135f;
+        scroll.scrollSensitivity=35f;
+        scroll.viewport=viewport;
+        scroll.content=content;
+        scroll.verticalNormalizedPosition=1f;
+        return content;
+    }
+
     void Tab(string title,float x,float width,bool active,int target,Color? inactiveFill=null)
     {
         var button=Box(title,x,298,width,58,active ? Gold : (inactiveFill ?? Velvet));
@@ -147,7 +177,9 @@ public sealed partial class LocalDominoTable
         const string currency="Coins";
 #endif
         string item=isPlacement ? PlacementNames[id] : theme ? DominoArt.Titles[id] : FxNames[id];
-        int price=isPlacement ? placementPrices[id] : theme ? themePrices[id] : prices[id];
+        int price=isPlacement ? (id<placementPrices.Length ? placementPrices[id] : 0) :
+            theme ? (id<themePrices.Length ? themePrices[id] : 0) :
+            (id<prices.Length ? prices[id] : 0);
 #if DOMINO_RUBIES
         int balance=premium ? rubies : coins;
 #else
@@ -180,8 +212,14 @@ public sealed partial class LocalDominoTable
             var burst=Node("Effect",-221,14,1000,1000).gameObject.AddComponent<DominoImpact>();
             burst.raycastTarget=false;
             burst.rectTransform.localScale=Vector3.one*.33f;
-            burst.Sample(id,.26f);
-            Box("Tile",-221,14,62,124,Color.white,art.Face(4,4,themes[0]));
+            burst.Sample(id<SuperSlamId ? id : 0,.26f);
+            if (id>=SuperSlamId)
+            {
+                Box("Emblem rim",-221,14,132,132,Brass);
+                Box("Emblem core",-221,14,120,120,Dark);
+            }
+            var face=Box("Tile",-221,14,62,124,Color.white,art.Face(id>=SuperSlamId ? 6 : 4,id>=SuperSlamId ? 6 : 4,themes[0]));
+            if (id>=SuperSlamId) face.rectTransform.localRotation=Quaternion.Euler(0,0,id==SuperSlamId ? -18 : 14);
         }
         Label(item,-221,-103,350,30,Paper,true);
         Label(theme ? "Domino tile set" : isPlacement ? "Card placement (every play)" : "Winning slam finisher",-221,-141,340,21,Mint);

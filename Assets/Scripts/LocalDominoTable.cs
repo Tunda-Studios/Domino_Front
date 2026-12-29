@@ -182,34 +182,41 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     void ThemeMenu()
     {
         if (previewTheme>=0) { ThemePreview(); return; }
-        Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,212,850,23,Mint);
+        Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,214,850,22,Mint);
         var visible=new System.Collections.Generic.List<int>();
         for (int theme=0;theme<DominoArt.Titles.Length;theme++)
             if (Session==null ? Owns(theme) : Visible(sets,theme)) visible.Add(theme);
-        int cols=7;
-        float stepX=122f, cardW=112f, cardH=196f;
+        const int cols=5;
+        const float stepX=164f, cardW=154f, cardH=198f, stepY=212f, topPad=12f, bottomPad=14f;
+        const float scrollTop=192f, scrollBottom=-200f, scrollWidth=864f;
+        int rows=visible.Count>0 ? (visible.Count+cols-1)/cols : 0;
+        float contentH=rows>0 ? topPad+bottomPad+cardH+(rows-1)*stepY : scrollTop-scrollBottom;
+        float totalH=Mathf.Max(scrollTop-scrollBottom,contentH);
+        var prevCounter=counter;
+        counter=ShopScroll("Tiles scroll",scrollTop,scrollBottom,scrollWidth,contentH);
         for (int index=0;index<visible.Count;index++)
         {
             int id=visible[index];
             int row=index/cols, col=index%cols;
-            int inRow=row==0 ? Mathf.Min(cols,visible.Count) : Mathf.Min(cols,visible.Count-row*cols);
+            int inRow=Mathf.Min(cols,visible.Count-row*cols);
             float x=(col-(inRow-1)*.5f)*stepX;
-            float cy=row==0 ? 96f : -112f;
+            float cy=totalH*.5f-topPad-cardH*.5f-row*stepY;
             bool equippedHere=themes[0]==id;
             if (equippedHere) Box("Selection",x,cy,cardW+6,cardH+6,Gold);
             Click(Box("Pick "+DominoArt.Titles[id],x,cy,cardW,cardH,new Color32(20,61,66,255)),
                 ()=>{if(!loading && (Session==null || walletReady))OpenSample(id);});
-            Box("Sample",x,cy+26,54,108,Color.white,art.Face(5,3,id));
-            var title=Label(DominoArt.Titles[id],x,cy-44,cardW-8,18,Paper,true);
+            Box("Sample",x,cy+28,56,112,Color.white,art.Face(5,3,id));
+            var title=Label(DominoArt.Titles[id],x,cy-46,cardW-12,19,Paper,true);
             title.enableAutoSizing=true;
             title.fontSizeMin=12;
             string caption=equippedHere ? "Equipped" : Owns(id) ? "Owned" : ThemeCost(id);
-            var cap=Label(caption,x,cy-74,cardW-8,16,equippedHere || !Owns(id) ? Gold : Mint,equippedHere);
+            var cap=Label(caption,x,cy-76,cardW-12,17,equippedHere || !Owns(id) ? Gold : Mint,equippedHere);
             cap.enableAutoSizing=true;
             cap.fontSizeMin=11;
         }
-        Label(notice ?? "Preview any theme for free. Tap a tile to see it in play.",0,-242,840,21,Mint);
-        ActionButton(home?"Home":"To table",0,-301,Resume);
+        counter=prevCounter;
+        Label(notice ?? "Preview any theme for free. Tap a tile to see it in play.",0,-224,840,21,Mint);
+        ActionButton(home?"Home":"To table",0,-289,Resume);
     }
 
     string ThemeCost(int id) => themePrices[id]+" "+(string)sets[id]["currency"];
