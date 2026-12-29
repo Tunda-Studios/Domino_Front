@@ -32,11 +32,103 @@ public sealed partial class LocalDominoTable
     }
     int lastOfflineRound;
 
+    static readonly int[][] BotWalkLooks={
+        new[]{2,5,0,0,0,2,1,1,1,1,2,2},
+        new[]{0,4,0,1,2,0,2,2,2,2,1,1},
+        new[]{3,2,1,2,1,1,0,1,2,0,1,2}
+    };
+
+    int[] WalkOnLook(int seat)
+    {
+        if(seat==0) return character?.Length>=10 ? character : defaultLook;
+        if(multiplayer && seat<seatLooks.Length && seatLooks[seat]?.Length>=10) return seatLooks[seat];
+        return BotWalkLooks[(seat-1)%BotWalkLooks.Length];
+    }
+
     IEnumerator DealTiles(float span)
     {
         var stage=root;
         var match=Game;
         int seats=match.Seats;
+        if(match.Round==1){
+            var prevCounter=counter;
+            var walkOverlay=Node("WalkOnOverlay",0,0,w,h);
+            counter=walkOverlay;
+            bool skipWalk=false;
+            var backdrop=Box("Walk backdrop",0,0,w+40,h+40,new Color(.02f,.08f,.10f,.88f));
+            backdrop.raycastTarget=true;
+            var crowd=Node("Walk crowd",0,30,1150,900).gameObject.AddComponent<DominoCrowd>();
+            crowd.raycastTarget=false;
+            crowd.customWinner=false;
+            crowd.rectTransform.localScale=Vector3.one*Mathf.Clamp(w/1150f,.42f,.82f);
+            Box("Walk stage floor",0,-170,w+40,165,new Color(.02f,.09f,.11f,.74f));
+            Box("Walk stage trim",0,-88,w+40,3,new Color(1f,.81f,.44f,.55f));
+            float bannerY=h*.5f-104f;
+            float bannerW=Mathf.Min(760f,w-48f);
+            Box("Walk banner rim",0,bannerY,bannerW,96,Brass);
+            Box("Walk banner",0,bannerY,bannerW-8,88,Dark);
+            var walkTitle=Label("PLAYERS ENTERING THE TABLE!",0,bannerY+15,bannerW-36,31,Gold,true);
+            walkTitle.enableAutoSizing=true;
+            walkTitle.fontSizeMin=16;
+            var walkSub=Label("Showing off their swag",0,bannerY-21,bannerW-36,20,Mint);
+            walkSub.enableAutoSizing=true;
+            walkSub.fontSizeMin=13;
+
+            float spacing=Mathf.Min(215f,(w-120f)/seats);
+            float charHeight=Mathf.Clamp(spacing*1.12f,156f,244f);
+            float charY=-26f;
+            float podiumY=charY-charHeight*.5f-6f;
+            float plateY=podiumY-34f;
+            float plateW=Mathf.Min(176f,spacing-14f);
+            var targetX=new float[seats];
+            var startX=new float[seats];
+            var chars=new DominoCharacter[seats];
+            for(int i=0;i<seats;i++){
+                targetX[i]=(i-(seats-1)*.5f)*spacing;
+                startX[i]=targetX[i]+(i<seats/2?-w*.65f:w*.65f);
+                Box("Walk glow "+i,targetX[i],podiumY,spacing*.74f,24,new Color(1f,.81f,.44f,.30f));
+                Box("Walk podium "+i,targetX[i],podiumY-2,spacing*.62f,14,Brass);
+                Box("Walk plate rim "+i,targetX[i],plateY,plateW+4,38,i==0?Gold:Brass);
+                Box("Walk plate "+i,targetX[i],plateY,plateW,34,Dark);
+                string playerName=i==0?(string.IsNullOrWhiteSpace(Session?.DisplayName)?Names[0]:Session.DisplayName):(i<Names.Length?Names[i]:"Player "+(i+1));
+                var nameLbl=Label(playerName,targetX[i],plateY,plateW-12,20,i==0?Gold:Paper,true);
+                nameLbl.enableAutoSizing=true;
+                nameLbl.fontSizeMin=12;
+                chars[i]=Character(WalkOnLook(i),startX[i],charY,charHeight);
+            }
+            float skipX=w*.5f-98f, skipY=-h*.5f+56f;
+            Box("Skip walk rim",skipX,skipY,156,52,Brass);
+            var skipBtn=Box("Skip walk",skipX,skipY,152,48,Velvet);
+            Click(skipBtn,()=>skipWalk=true);
+            Label("Skip >>",skipX,skipY,140,21,Gold,true);
+            counter=prevCounter;
+
+            float walkStart=Time.unscaledTime;
+            while(stage && root==stage && dealing && !skipWalk){
+                float elapsed=Time.unscaledTime-walkStart;
+                if(elapsed>=2.4f)break;
+                crowd.Sample(elapsed);
+                for(int i=0;i<seats;i++){
+                    var c=chars[i];
+                    if(!c)continue;
+                    if(elapsed<1.15f){
+                        float u=Mathf.Clamp01(elapsed/1.15f);
+                        float inv=1f-u;
+                        float eased=1f-inv*inv*inv;
+                        c.rectTransform.anchoredPosition=new Vector2(Mathf.Lerp(startX[i],targetX[i],eased),charY);
+                        c.Walk(elapsed*12f+i*1.4f);
+                    }else{
+                        c.rectTransform.anchoredPosition=new Vector2(targetX[i],charY);
+                        c.Walk(0f);
+                        c.Cheer(Mathf.Sin((elapsed-1.15f)*6f)*.5f+.5f);
+                    }
+                }
+                yield return null;
+            }
+            if(walkOverlay) Destroy(walkOverlay.gameObject);
+            if(!stage || stage!=root || !dealing) yield break;
+            dealStart=Time.unscaledTime;
+        }
         int dealt=28-match.Stock;
         var backs=new Image[28];
         var seatFor=new int[28];

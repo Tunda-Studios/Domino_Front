@@ -51,7 +51,7 @@ public sealed partial class LocalDominoTable
 
     void Portrait(int index,float x,float y,float size,bool picker=false)
     {
-        if(!picker && character?.Length==10 && Session.SignedIn){
+        if(!picker && character?.Length>=10 && Session.SignedIn){
             Character(character,x,y,size,true);
             return;
         }
@@ -288,7 +288,7 @@ public sealed partial class LocalDominoTable
             Click(Box("Choose avatar "+i,x,18,116,116,i==Session.Avatar?Gold:Velvet),()=>{
                 if(savingLook || loading)return;
                 Session.ChooseAvatar(choice);
-                if(Session.SignedIn && character?.Length==10){SaveCharacter(System.Array.Empty<int>(),0);return;}
+                if(Session.SignedIn && character?.Length>=10){SaveCharacter(System.Array.Empty<int>(),0);return;}
                 Draw();
             });
             Portrait(i,x,18,100,true);

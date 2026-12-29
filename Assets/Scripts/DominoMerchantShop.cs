@@ -133,14 +133,15 @@ public sealed partial class LocalDominoTable
             InitClothesDraft();
             checkout=false;
             outfitNote=null;
+            clothesScrollPos=1f;
         }
         Draw();
     }
 
-    RectTransform ShopScroll(string name,float topY,float bottomY,float width,float contentHeight)
+    RectTransform ShopScroll(string name,float topY,float bottomY,float width,float contentHeight,float centerX=0f)
     {
         float viewportHeight=Mathf.Max(1f,topY-bottomY);
-        var viewport=Node(name,0,(topY+bottomY)*.5f,width,viewportHeight);
+        var viewport=Node(name,centerX,(topY+bottomY)*.5f,width,viewportHeight);
         var hit=viewport.gameObject.AddComponent<Image>();
         hit.color=new Color(0,0,0,0);
         hit.raycastTarget=true;

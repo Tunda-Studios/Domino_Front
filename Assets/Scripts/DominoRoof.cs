@@ -24,7 +24,7 @@ public sealed partial class LocalDominoTable
         impact.rectTransform.localScale=Vector3.one*.54f;
         var hand=SlamHand();
         tile.SetAsLastSibling();
-        var thumb=Box("Thumb",0,0,56,31,WinnerLook?.Length==10?DominoCharacter.Skin(WinnerLook):new Color32(193,99,57,255)).rectTransform;
+        var thumb=Box("Thumb",0,0,56,31,WinnerLook?.Length>=10?DominoCharacter.Skin(WinnerLook):new Color32(193,99,57,255)).rectTransform;
         var crowd=Node("Cheering players",0,0,1150,900).gameObject.AddComponent<DominoCrowd>();
         crowd.raycastTarget=false;
         var winner=Character(WinnerLook,0,0,320);

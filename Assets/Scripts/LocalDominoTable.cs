@@ -948,7 +948,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             bool active = !Game.Finished && Game.Turn == i;
             int count=Game.Count(i);
             Box("Seat "+i,x,top-155,span-14,136,active ? Gold : Dark);
-            bool hasLook=multiplayer && seatLooks[i]?.Length==10;
+            bool hasLook=multiplayer && seatLooks[i]?.Length>=10;
             var title=Label(Names[i]+"  /  "+DominoArt.Titles[themes[i]],x+(hasLook?22:0),top-106,span-(hasLook?90:30),22,active ? Dark : Paper,true);
             title.enableAutoSizing=true;
             title.fontSizeMin=14;

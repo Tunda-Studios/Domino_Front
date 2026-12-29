@@ -12,7 +12,7 @@ public sealed partial class LocalDominoTable
         counter=hand;
         Color skin=new Color32(170,82,44,255), shade=new Color32(107,43,30,255),
             light=new Color32(224,128,67,255), ink=new Color32(41,22,26,255);
-        if(WinnerLook?.Length==10){
+        if(WinnerLook?.Length>=10){
             skin=DominoCharacter.Skin(WinnerLook);
             shade=Color.Lerp(skin,ink,.35f);
             light=Color.Lerp(skin,Color.white,.18f);
@@ -58,7 +58,7 @@ public sealed partial class LocalDominoTable
         var thumb=Node("Grip",0,0,0,0);
         counter=thumb;
         Box("Thumb outline",70,45,101,51,new Color32(70,27,20,255)).rectTransform.localRotation=Quaternion.Euler(0,0,-32);
-        Box("Thumb",70,46,94,43,WinnerLook?.Length==10?DominoCharacter.Skin(WinnerLook):new Color32(196,94,47,255)).rectTransform.localRotation=Quaternion.Euler(0,0,-32);
+        Box("Thumb",70,46,94,43,WinnerLook?.Length>=10?DominoCharacter.Skin(WinnerLook):new Color32(196,94,47,255)).rectTransform.localRotation=Quaternion.Euler(0,0,-32);
         Box("Nail",42,62,29,26,new Color32(247,168,107,255)).rectTransform.localRotation=Quaternion.Euler(0,0,-32);
         counter=scene;
         var title=Label(FxNames[SuperSlamId].ToUpperInvariant(),0,-190,1000,97,Gold,true);
