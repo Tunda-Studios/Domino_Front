@@ -952,14 +952,23 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             var title=Label(Names[i]+"  /  "+DominoArt.Titles[themes[i]],x+(hasLook?22:0),top-106,span-(hasLook?90:30),22,active ? Dark : Paper,true);
             title.enableAutoSizing=true;
             title.fontSizeMin=14;
-            Label(Score(i)+"   /   "+count+(count==1 ? " tile" : " tiles"),x,top-132,span-26,19,active ? Dark : Mint);
+            bool revealBlocked = Game.IsBlocked && Game.Hands[i]!=null && Game.Hands[i].Count>0;
+            int pipTotal = revealBlocked ? Game.PipTotal(i) : -1;
+            string subInfo = pipTotal>=0
+                ? Score(i)+"   /   "+pipTotal+(pipTotal==1 ? " pip" : " pips")
+                : Score(i)+"   /   "+count+(count==1 ? " tile" : " tiles");
+            Label(subInfo,x,top-132,span-26,19,active ? Dark : (revealBlocked && Game.Winner==i ? Gold : Mint),revealBlocked && Game.Winner==i);
             if(multiplayer)Character(seatLooks[i],x-span*.5f+36,top-119,44,true);
             if(dealing)continue;
-            float width=Mathf.Min(34,(span-44)/Mathf.Max(7,count)-4);
-            for(int j=0;j<count;j++)
+            int tileCount = revealBlocked ? Game.Hands[i].Count : count;
+            float width=Mathf.Min(34,(span-44)/Mathf.Max(7,tileCount)-4);
+            for(int j=0;j<tileCount;j++)
             {
-                float tileX=x+(j-(count-1)*.5f)*(width+4);
-                Box("Seat "+i+" back "+j,tileX,top-181,width,width*2,Color.white,art.Back(themes[i]));
+                float tileX=x+(j-(tileCount-1)*.5f)*(width+4);
+                Sprite tileSprite = revealBlocked
+                    ? art.Face(Game.Hands[i][j].left,Game.Hands[i][j].right,themes[i])
+                    : art.Back(themes[i]);
+                Box("Seat "+i+(revealBlocked ? " face " : " back ")+j,tileX,top-181,width,width*2,Color.white,tileSprite);
             }
             if(showSix && Game.IsSixed(i))
             {
@@ -985,7 +994,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Box("Rack",0,bottom+108,w+60,216,Dark);
         Box("Rail",0,bottom+216,w+60,3,localSixed ? SixRedBright : Gold);
         float rackTitleW = localSixed ? (Session!=null ? Mathf.Min(420,Mathf.Max(140,w-500)) : Mathf.Min(560,Mathf.Max(140,w-440))) : 560;
-        var rackTitle=Label((Session?.DisplayName??"YOU")+"    /    "+DominoArt.Titles[themes[0]]+"    /    "+Score(0),0,bottom+197,rackTitleW,22,localSixed ? SixRedBright : Gold,true);
+        string localPipText = Game.IsBlocked && Game.PipTotal(0)>=0 ? "    /    "+Game.PipTotal(0)+(Game.PipTotal(0)==1 ? " pip" : " pips") : "";
+        var rackTitle=Label((Session?.DisplayName??"YOU")+"    /    "+DominoArt.Titles[themes[0]]+"    /    "+Score(0)+localPipText,0,bottom+197,rackTitleW,22,localSixed ? SixRedBright : Gold,true);
         rackTitle.enableAutoSizing=true;
         rackTitle.fontSizeMin=13;
         if(localSixed)
@@ -1034,6 +1044,12 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (finishing) return;
         if (Game.Finished)
         {
+            if (!capturingPlacement && ShouldPlayBlockReveal())
+            {
+                MarkBlockRevealed();
+                StartCoroutine(PlayBlockReveal());
+                return;
+            }
             if (showSix)
             {
                 var sixedNames = new System.Collections.Generic.List<string>();

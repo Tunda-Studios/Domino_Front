@@ -79,6 +79,10 @@ public sealed partial class LocalDominoTable
                 if(pStyle>0 && pStyle<=3) StartCoroutine(PlacementBurst(landingFace.rectTransform,pStyle-1));
             }
             landingFace=null;
+            if(ShouldPlayBlockReveal()){
+                MarkBlockRevealed();
+                StartCoroutine(PlayBlockReveal());
+            }
             return;
         }
         PlaySfx(seat==0 ? DominoSfxKind.Win : DominoSfxKind.Slam);

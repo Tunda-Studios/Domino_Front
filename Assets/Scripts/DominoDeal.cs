@@ -1,4 +1,5 @@
 using UnityEngine;
+using TMPro;
 using System.Collections;
 using System.Collections.Generic;
 using Image=UnityEngine.UI.Image;
@@ -9,6 +10,9 @@ public sealed partial class LocalDominoTable
     float dealStart;
     CutthroatMatch lastLocalDeal;
     readonly Dictionary<string,int> dealtRounds=new Dictionary<string,int>();
+    readonly Dictionary<string,int> revealedBlocks=new Dictionary<string,int>();
+    CutthroatMatch lastLocalBlock;
+    int lastOfflineBlockRound;
 
     void CheckDeal()
     {
@@ -194,5 +198,271 @@ public sealed partial class LocalDominoTable
         dealing=false;
         nextMove=Time.unscaledTime+.4f;
         Draw();
+    }
+
+    bool ShouldPlayBlockReveal()
+    {
+        if(Game==null || !Game.IsBlocked || !Animations || finishing || dealing || home || rooms || waiting || expired || accountScreen || HasRecap || gameSettings || friendsOpen || helpOpen || inboxOpen || editing>=0 || showroom || placementShop || clothesShop || rubyShop || error!=null)
+            return false;
+        if(Session==null)
+            return !(lastLocalBlock==Game && lastOfflineBlockRound==Game.Round);
+        if(roomId==null) return false;
+        return !(revealedBlocks.TryGetValue(roomId,out var round) && round==Game.Round);
+    }
+
+    void MarkBlockRevealed()
+    {
+        if(Game==null) return;
+        if(Session==null){
+            lastLocalBlock=Game;
+            lastOfflineBlockRound=Game.Round;
+        }else if(roomId!=null){
+            revealedBlocks[roomId]=Game.Round;
+        }
+    }
+
+    IEnumerator PlayBlockReveal()
+    {
+        var stage=root;
+        var match=Game;
+        if(!stage || match==null){ finishing=false; yield break; }
+        finishing=true;
+        int seats=match.Seats;
+
+        var prevCounter=counter;
+        counter=null;
+
+        // Group existing live table elements (except full-bleed felt) so the table zooms out smoothly.
+        var tableZoom=Node("BlockTableZoom",0,0,w,h);
+        var existing=new List<Transform>();
+        for(int c=0;c<stage.childCount;c++){
+            var ch=stage.GetChild(c);
+            if(ch==tableZoom || (feltRect && ch==feltRect)) continue;
+            existing.Add(ch);
+        }
+        foreach(var ch in existing) ch.SetParent(tableZoom,false);
+
+        var revealOverlay=Node("BlockRevealOverlay",0,0,w,h);
+        counter=revealOverlay;
+        bool skipReveal=false;
+
+        var backdrop=Box("Block backdrop",0,0,w+60,h+60,new Color(.02f,.07f,.09f,0f));
+        backdrop.raycastTarget=true;
+
+        // Top banner
+        float bannerY=h*.5f-84f;
+        float bannerW=Mathf.Min(780f,w-44f);
+        var bannerNode=Node("BlockBanner",0,bannerY,bannerW,98);
+        counter=bannerNode;
+        var bannerRim=Box("Block banner rim",0,0,bannerW,98,Gold);
+        Box("Block banner body",0,0,bannerW-8,90,Dark);
+        var bannerTitle=Label("GAME BLOCKED!",0,16,bannerW-32,34,Gold,true);
+        bannerTitle.enableAutoSizing=true;
+        bannerTitle.fontSizeMin=18;
+        var bannerSub=Label("Flipping hands to count pips...",0,-22,bannerW-32,20,Mint);
+        bannerSub.enableAutoSizing=true;
+        bannerSub.fontSizeMin=13;
+        bannerNode.localScale=Vector3.one*.82f;
+
+        counter=revealOverlay;
+
+        // Horizontal lineup of all seated players
+        float availW=w-44f;
+        float gap=14f;
+        float cardW=Mathf.Min(215f,(availW-gap*(seats-1))/seats);
+        float cardH=Mathf.Min(430f,h-244f);
+        float stepX=cardW+gap;
+        float cardY=-28f;
+
+        var cardNodes=new RectTransform[seats];
+        var cardBaseY=new float[seats];
+        var cardRims=new Image[seats];
+        var cardGlows=new Image[seats];
+        var cardBodies=new Image[seats];
+        var winBadges=new RectTransform[seats];
+        var chars=new DominoCharacter[seats];
+        var pipLabels=new TextMeshProUGUI[seats];
+        var pipBadges=new Image[seats];
+        var seatTiles=new List<Image>[seats];
+        var seatFlipped=new bool[seats];
+        var seatTileFlipped=new bool[seats][];
+
+        for(int i=0;i<seats;i++){
+            float cx=(i-(seats-1)*.5f)*stepX;
+            cardBaseY[i]=cardY;
+            var card=Node("BlockCard "+i,cx,cardY-36f,cardW,cardH);
+            cardNodes[i]=card;
+            counter=card;
+
+            var glow=Box("CardGlow "+i,0,0,cardW+22,cardH+22,new Color(1f,.81f,.44f,.38f));
+            glow.gameObject.SetActive(false);
+            cardGlows[i]=glow;
+
+            cardRims[i]=Box("CardRim "+i,0,0,cardW+6,cardH+6,Brass);
+            cardBodies[i]=Box("CardBody "+i,0,0,cardW,cardH,Velvet);
+
+            // Winner badge (hidden until Phase 3)
+            var wb=Node("WinBadge "+i,0,cardH*.5f-2,Mathf.Min(148f,cardW-16f),34);
+            counter=wb;
+            Box("WinBadgeRim "+i,0,0,Mathf.Min(148f,cardW-16f),34,Paper);
+            Box("WinBadgeFill "+i,0,0,Mathf.Min(144f,cardW-20f),30,Gold);
+            var wbLbl=Label("WINNER!",0,0,Mathf.Min(138f,cardW-26f),19,Dark,true);
+            wbLbl.enableAutoSizing=true;
+            wbLbl.fontSizeMin=12;
+            wb.gameObject.SetActive(false);
+            winBadges[i]=wb;
+            counter=card;
+
+            // Character
+            float charH=Mathf.Clamp(cardH*.35f,108f,162f);
+            float charY=cardH*.5f-charH*.5f-22f;
+            chars[i]=Character(WalkOnLook(i),0,charY,charH);
+
+            // Nameplate
+            float nameY=charY-charH*.5f-18f;
+            Box("NamePlate "+i,0,nameY,cardW-16f,30,Dark);
+            string playerName=i==0?(string.IsNullOrWhiteSpace(Session?.DisplayName)?Names[0]:Session.DisplayName):(i<Names.Length?Names[i]:"Player "+(i+1));
+            var nameLbl=Label(playerName,0,nameY,cardW-24f,19,i==0?Gold:Paper,true);
+            nameLbl.enableAutoSizing=true;
+            nameLbl.fontSizeMin=12;
+
+            // Remaining dominoes (start face-down)
+            var hand=match.Hands[i];
+            int tileCount=hand!=null && hand.Count>0 ? hand.Count : match.Count(i);
+            seatTiles[i]=new List<Image>(tileCount);
+            seatTileFlipped[i]=new bool[tileCount];
+            int cols=tileCount<=4 ? Mathf.Max(1,tileCount) : Mathf.CeilToInt(tileCount*.5f);
+            int rows=tileCount<=4 ? 1 : 2;
+            float tileTop=nameY-24f;
+            float pipY=-cardH*.5f+28f;
+            float tileBottom=pipY+24f;
+            float tileAreaH=Mathf.Max(44f,tileTop-tileBottom);
+            float tileCenterY=(tileTop+tileBottom)*.5f;
+            float maxTw=(cardW-22f-(cols-1)*5f)/cols;
+            float maxTh=(tileAreaH-(rows-1)*6f)/rows;
+            float tw=Mathf.Clamp(Mathf.Min(maxTw,maxTh*.5f),16f,38f);
+            float th=tw*2f;
+            for(int j=0;j<tileCount;j++){
+                int r=j/cols;
+                int c=j%cols;
+                int inRow=r==rows-1 ? tileCount-r*cols : cols;
+                float tx=(c-(inRow-1)*.5f)*(tw+5f);
+                float ty=tileCenterY+((rows-1)*.5f-r)*(th+6f);
+                var img=Box("RevealTile "+i+"_"+j,tx,ty,tw,th,Color.white,art.Back(themes[i]));
+                seatTiles[i].Add(img);
+            }
+
+            // Pip total badge (populated once flipped)
+            pipBadges[i]=Box("PipBadge "+i,0,pipY,cardW-20f,34,Dark);
+            pipLabels[i]=Label("",0,pipY,cardW-28f,21,Gold,true);
+            pipLabels[i].enableAutoSizing=true;
+            pipLabels[i].fontSizeMin=12;
+
+            card.localScale=Vector3.zero;
+        }
+
+        counter=revealOverlay;
+        float skipX=w*.5f-98f, skipY=-h*.5f+44f;
+        Box("Skip block rim",skipX,skipY,156,48,Brass);
+        var skipBtn=Box("Skip block",skipX,skipY,152,44,Velvet);
+        Click(skipBtn,()=>skipReveal=true);
+        Label("Skip >>",skipX,skipY,140,20,Gold,true);
+        counter=prevCounter;
+
+        bool announcedWinner=false;
+        float startTime=Time.unscaledTime;
+        while(stage && root==stage && finishing && !skipReveal){
+            float elapsed=Time.unscaledTime-startTime;
+            if(elapsed>=3.6f) break;
+
+            // Phase 1 (0.0s - 0.65s): Zoom out live table & fade in backdrop + header
+            float p1=Mathf.Clamp01(elapsed/.65f);
+            float p1Ease=1f-(1f-p1)*(1f-p1)*(1f-p1);
+            if(tableZoom) tableZoom.localScale=Vector3.one*Mathf.Lerp(1f,.78f,p1Ease);
+            backdrop.color=new Color(.02f,.07f,.09f,.82f*p1Ease);
+            bannerNode.localScale=Vector3.one*Mathf.Lerp(.82f,1f,p1Ease);
+
+            // Phase 2 (0.65s - 2.0s): Characters step up & flip hands
+            if(elapsed>=.48f){
+                for(int i=0;i<seats;i++){
+                    float cardStart=.50f+i*.07f;
+                    float cu=Mathf.Clamp01((elapsed-cardStart)/.28f);
+                    float cEase=1f-(1f-cu)*(1f-cu)*(1f-cu);
+                    bool isWinnerCard=announcedWinner && match.Winner==i;
+                    cardNodes[i].localScale=Vector3.one*(cEase*(isWinnerCard ? 1.04f : 1f));
+                    float lift=isWinnerCard ? 10f : 0f;
+                    cardNodes[i].anchoredPosition=new Vector2(cardNodes[i].anchoredPosition.x,Mathf.Lerp(cardBaseY[i]-36f,cardBaseY[i]+lift,cEase));
+
+                    float flipStart=.88f+i*.22f;
+                    float flipDur=.32f;
+                    if(elapsed>=flipStart){
+                        float fu=Mathf.Clamp01((elapsed-flipStart)/flipDur);
+                        float sx=Mathf.Max(.02f,Mathf.Abs(1f-2f*fu));
+                        var hand=match.Hands[i];
+                        var tiles=seatTiles[i];
+                        for(int j=0;j<tiles.Count;j++){
+                            tiles[j].rectTransform.localScale=new Vector3(sx,1f,1f);
+                            if(fu>=.5f && !seatTileFlipped[i][j]){
+                                seatTileFlipped[i][j]=true;
+                                if(hand!=null && j<hand.Count)
+                                    tiles[j].sprite=art.Face(hand[j].left,hand[j].right,themes[i]);
+                            }
+                        }
+                        if(fu>=.5f && !seatFlipped[i]){
+                            seatFlipped[i]=true;
+                            PlaySfx(DominoSfxKind.Place);
+                            int pips=match.PipTotal(i);
+                            int tc=tiles.Count;
+                            pipLabels[i].text=pips>=0
+                                ? (pips==1 ? "1 pip" : pips+" pips")
+                                : (tc+(tc==1 ? " tile" : " tiles"));
+                        }
+                    }
+                }
+            }
+
+            // Phase 3 (2.0s - 3.6s): Winner announcement & cheer
+            if(elapsed>=2.0f){
+                if(!announcedWinner){
+                    announcedWinner=true;
+                    if(match.Winner>=0 && match.Winner<seats){
+                        int ws=match.Winner;
+                        cardGlows[ws].gameObject.SetActive(true);
+                        cardRims[ws].color=Gold;
+                        cardBodies[ws].color=new Color32(24,78,74,255);
+                        pipBadges[ws].color=Gold;
+                        pipLabels[ws].color=Dark;
+                        winBadges[ws].gameObject.SetActive(true);
+                        cardNodes[ws].localScale=Vector3.one*1.04f;
+                        cardNodes[ws].anchoredPosition=new Vector2(cardNodes[ws].anchoredPosition.x,cardBaseY[ws]+10f);
+                        bannerRim.color=Gold;
+                        bannerTitle.color=Gold;
+                        string winName=ws<Names.Length && !string.IsNullOrWhiteSpace(Names[ws]) ? Names[ws] : "Player "+(ws+1);
+                        bannerTitle.text=ws==0 ? "YOU WIN THE BLOCK!" : winName.ToUpperInvariant()+" WINS THE BLOCK!";
+                        int winPips=match.PipTotal(ws);
+                        bannerSub.text=winPips>=0 ? "Lowest pip count ("+winPips+(winPips==1 ? " pip)" : " pips)") : "Lowest pip count";
+                        bannerSub.color=Mint;
+                        PlaySfx(DominoSfxKind.Win);
+                    }else{
+                        bannerRim.color=SixRedBright;
+                        bannerTitle.color=SixRedBright;
+                        bannerTitle.text="BLOCKED — NO POINT";
+                        bannerSub.text="Lowest hand has 0 wins (Cut-Throat rule)";
+                        bannerSub.color=Paper;
+                    }
+                }
+                if(match.Winner>=0 && match.Winner<seats && chars[match.Winner]){
+                    float pulse=Mathf.Sin((elapsed-2.0f)*8f)*.5f+.5f;
+                    chars[match.Winner].Cheer(pulse);
+                    cardGlows[match.Winner].color=new Color(1f,.81f,.44f,.28f+.22f*pulse);
+                }
+            }
+
+            yield return null;
+        }
+
+        if(revealOverlay) Destroy(revealOverlay.gameObject);
+        finishing=false;
+        if(this) Draw();
     }
 }

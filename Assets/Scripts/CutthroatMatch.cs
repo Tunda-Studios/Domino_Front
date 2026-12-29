@@ -21,6 +21,22 @@ public sealed class CutthroatMatch
     public int TargetWins { get; private set; } = 6;
     public int Winner { get; private set; } = -1;
     public bool MatchOver => Winner >= 0 && Wins[Winner] >= TargetWins;
+    public bool IsBlocked
+    {
+        get
+        {
+            if (!Finished || Board.Count == 0) return false;
+            for (int i = 0; i < Seats; i++) if (Count(i) <= 0) return false;
+            return true;
+        }
+    }
+    public int PipTotal(int seat)
+    {
+        if (seat < 0 || seat >= Seats || Hands[seat] == null || Hands[seat].Count == 0) return -1;
+        int sum = 0;
+        foreach (var t in Hands[seat]) sum += t.left + t.right;
+        return sum;
+    }
     public int Left => Board[0].left;
     public int Right => Board[Board.Count-1].right;
 
@@ -49,6 +65,8 @@ public sealed class CutthroatMatch
             Hands[i] = new List<Domino>();
             counts[i] = (int)p["count"];
             Wins[i] = (int)p["wins"];
+            if (Finished && p["hand"] is JArray seatHand)
+                foreach (var t in seatHand) Hands[i].Add(new Domino((int)t["left"],(int)t["right"]));
         }
         string winner = (string)state["lastRoundWinnerUserId"];
         Winner = winner==null ? -1 : seats[winner];
@@ -64,7 +82,8 @@ public sealed class CutthroatMatch
         if (MatchOver && SixedSeats.Count == 0)
             for (int i = 0; i < Seats; i++)
                 if (Wins[i] == 0) SixedSeats.Add(i);
-        foreach (var t in players[local]["hand"]) Hands[0].Add(new Domino((int)t["left"],(int)t["right"]));
+        if (Hands[0].Count == 0 && players[local]["hand"] is JArray localHand)
+            foreach (var t in localHand) Hands[0].Add(new Domino((int)t["left"],(int)t["right"]));
         foreach (var t in state["board"])
             Board.Add(new Domino((int)t["left"],(int)t["right"],seats[(string)t["playedBy"]].ToString()));
     }
