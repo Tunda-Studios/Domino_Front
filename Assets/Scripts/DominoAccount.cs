@@ -146,10 +146,10 @@ public sealed partial class LocalDominoTable
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
         walletVersion++; walletReady=loading=false;sets=effects=null;
-        expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=joiningByCode=false;
+        expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
-        confirm=confirmPlacement=editing=previewTheme=lobbySection=-1;
+        confirm=confirmPlacement=editing=previewTheme=openDropdown=-1;
         coins=equipped=equippedPlacement=0;
         for(int i=0;i<4;i++) themes[i]=i;
         address=alias="";
@@ -165,10 +165,10 @@ public sealed partial class LocalDominoTable
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
         walletVersion++; walletReady=loading=false; sets=effects=null;
-        expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=joiningByCode=false;
+        expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
-        confirm=confirmPlacement=editing=previewTheme=lobbySection=-1;
+        confirm=confirmPlacement=editing=previewTheme=openDropdown=-1;
         coins=equipped=equippedPlacement=0;
         for(int i=0;i<4;i++) themes[i]=i;
         BeginAccount();

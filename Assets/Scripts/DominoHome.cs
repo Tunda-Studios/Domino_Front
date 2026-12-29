@@ -40,10 +40,10 @@ public sealed partial class LocalDominoTable
     {
         if(Session==null || Session.Busy || loading)return;
         home=true;
-        rooms=showroom=placementShop=clothesShop=rubyShop=joiningByCode=false;
+        rooms=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
-        editing=previewTheme=confirm=confirmPlacement=-1;
+        editing=previewTheme=confirm=confirmPlacement=openDropdown=-1;
         roomHint=null;
         selected=null;
         Wallet();
