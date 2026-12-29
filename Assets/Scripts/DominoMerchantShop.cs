@@ -32,9 +32,9 @@ public sealed partial class LocalDominoTable
         Box("Shop sign",x,sign,418,96,Brass);
         Box("Inlay",x,sign,410,88,Oak);
         Label("Nia's Domino Shop",x,sign+15,400,34,Paper,true);
-        var sub=Label("T I L E S  /  P L A C E M E N T S  /  F I N I S H E R S",x,sign-21,395,14,Gold,true);
+        var sub=Label("T I L E S  /  P L A C E M E N T S  /  F I N I S H E R S  /  C L O T H E S",x,sign-21,395,14,Gold,true);
         sub.enableAutoSizing=true;
-        sub.fontSizeMin=10;
+        sub.fontSizeMin=9;
 
         RewardOffer(x,sign+94);
 
@@ -48,14 +48,16 @@ public sealed partial class LocalDominoTable
         else
         {
 #if DOMINO_RUBIES
-            Tab("Tiles",-351,96,!placementShop && !showroom && !rubyShop,0);
-            Tab("Placements",-235,122,placementShop && !rubyShop,1);
-            Tab("Finishers",-111,110,showroom && !placementShop && !rubyShop,2);
-            Tab("Rubies",-1,96,rubyShop,3,new Color32(116,26,56,255));
+            Tab("Tiles",-376,80,!placementShop && !showroom && !clothesShop && !rubyShop,0);
+            Tab("Placements",-275,110,placementShop && !rubyShop,1);
+            Tab("Finishers",-165,98,showroom && !placementShop && !rubyShop,2);
+            Tab("Clothes",-65,90,clothesShop && !rubyShop,3);
+            Tab("Rubies",24,76,rubyShop,4,new Color32(116,26,56,255));
 #else
-            Tab("Tiles",-322,164,!placementShop && !showroom,0);
-            Tab("Placements",-122,212,placementShop,1);
-            Tab("Finishers",92,190,showroom && !placementShop,2);
+            Tab("Tiles",-346,128,!placementShop && !showroom && !clothesShop,0);
+            Tab("Placements",-196,160,placementShop,1);
+            Tab("Finishers",-36,148,showroom,2);
+            Tab("Clothes",122,152,clothesShop,3);
 #endif
         }
 #if DOMINO_RUBIES
@@ -69,6 +71,7 @@ public sealed partial class LocalDominoTable
 #endif
         else if (placementShop) ShowPlacements();
         else if (showroom) ShowFx();
+        else if (clothesShop) ShowClothes();
         else ThemeMenu();
     }
 
@@ -76,7 +79,7 @@ public sealed partial class LocalDominoTable
     {
         var pill=Box("Balance",x,298,160,58,Velvet);
 #if DOMINO_RUBIES
-        if (premium) Click(pill,()=>OpenShopTab(3));
+        if (premium) Click(pill,()=>OpenShopTab(4));
         if (premium)
         {
             var gem=Box("Ruby",x-52,298,22,22,new Color32(236,38,92,255));
@@ -105,9 +108,11 @@ public sealed partial class LocalDominoTable
 
     void OpenShopTab(int tab)
     {
-        if (loading) return;
+        if (loading || savingLook) return;
 #if !DOMINO_RUBIES
-        if (tab<0 || tab>2) return;
+        if (tab<0 || tab>3) return;
+#else
+        if (tab<0 || tab>4) return;
 #endif
         if (editing>=0 && Session==null)
         {
@@ -116,12 +121,19 @@ public sealed partial class LocalDominoTable
         }
         placementShop=tab==1;
         showroom=tab==2;
+        clothesShop=tab==3;
 #if DOMINO_RUBIES
-        rubyShop=tab==3;
+        rubyShop=tab==4;
 #endif
         editing=tab==0 ? 0 : -1;
         previewTheme=confirm=confirmPlacement=-1;
         notice=null;
+        if (clothesShop)
+        {
+            InitClothesDraft();
+            checkout=false;
+            outfitNote=null;
+        }
         Draw();
     }
 
@@ -160,7 +172,7 @@ public sealed partial class LocalDominoTable
         var button=Box(title,x,298,width,58,active ? Gold : (inactiveFill ?? Velvet));
         var lbl=Label(title,x,298,width-8,20,active ? Dark : Paper,true);
         lbl.enableAutoSizing=true;
-        lbl.fontSizeMin=13;
+        lbl.fontSizeMin=11;
         if (active) return;
         Click(button,()=>OpenShopTab(target));
     }
@@ -249,7 +261,7 @@ public sealed partial class LocalDominoTable
         else
             ActionButton(home?"Back":"To table",150,-289,()=>{
                 confirm=confirmPlacement=previewTheme=-1;
-                showroom=placementShop=rubyShop=false;
+                showroom=placementShop=clothesShop=rubyShop=false;
                 notice=null;
                 Resume();
             });
@@ -343,7 +355,7 @@ public sealed partial class LocalDominoTable
         var noteLabel=Label(info,0,grid ? -224 : -205,840,grid ? 19 : 20,Mint);
         noteLabel.enableAutoSizing=true;
         noteLabel.fontSizeMin=13;
-        ActionButton(home ? "< Back" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;placementShop=false;editing=-1;confirm=confirmPlacement=-1;notice=null;Resume();});
+        ActionButton(home ? "< Back" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;placementShop=false;clothesShop=false;editing=-1;confirm=confirmPlacement=-1;notice=null;Resume();});
     }
 #endif
 }

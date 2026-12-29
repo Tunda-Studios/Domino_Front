@@ -28,7 +28,7 @@ public sealed partial class LocalDominoTable
 
     bool InRewardShop(DominoSession owner) =>
         this && home && !multiplayer && !waiting && !finishing && !accountScreen &&
-        (showroom || placementShop || editing>=0 || rubyShop) && !HasRecap &&
+        (showroom || placementShop || clothesShop || editing>=0 || rubyShop) && !HasRecap &&
         owner!=null && owner==Session && owner.SignedIn && owner.Secure;
 
     static string RewardUnit(out bool preview)

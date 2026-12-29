@@ -50,7 +50,7 @@ public sealed partial class LocalDominoTable
 
     void MaybeShowModeTip()
     {
-        if (helpOpen || inboxOpen || profileOpen || gameSettings || friendsOpen || chatPanel || finishing || showroom || rubyShop || editing >= 0 || accountScreen || HasRecap || error != null)
+        if (helpOpen || inboxOpen || profileOpen || gameSettings || friendsOpen || chatPanel || finishing || showroom || placementShop || clothesShop || rubyShop || editing >= 0 || accountScreen || HasRecap || error != null)
         {
             activeModeTip = null;
             return;

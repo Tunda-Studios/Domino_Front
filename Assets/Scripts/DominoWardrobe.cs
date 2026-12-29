@@ -18,7 +18,7 @@ public sealed partial class LocalDominoTable
     int[] character,clothing,gearPrices,draft;
     string gearCurrency="Coins";
     readonly int[][] seatLooks=new int[4][];
-    bool wardrobeOpen,clothesTab,checkout,savingLook;
+    bool wardrobeOpen,clothesTab,clothesShop,checkout,savingLook;
     string outfitNote;
     int winningSeat;
     int[] WinnerLook=>showroom?character:multiplayer?seatLooks[winningSeat]:winningSeat==0?character:null;
@@ -78,12 +78,17 @@ public sealed partial class LocalDominoTable
         return sum;
     }
 
+    void InitClothesDraft()
+    {
+        draft=character?.Length==10?(int[])character.Clone():(int[])defaultLook.Clone();
+        for(int i=0;i<10;i++) draft[i]=Mathf.Clamp(draft[i],0,Choices[i].Length-1);
+    }
+
     void OpenWardrobe()
     {
         if(loading || !Session.SignedIn)return;
         if(!walletReady || gearPrices?.Length!=4){Notify("Wardrobe unavailable. Refreshing shop.");Wallet();return;}
-        draft=character?.Length==10?(int[])character.Clone():(int[])defaultLook.Clone();
-        for(int i=0;i<10;i++) draft[i]=Mathf.Clamp(draft[i],0,Choices[i].Length-1);
+        InitClothesDraft();
         checkout=clothesTab=false;
         outfitNote=null;
         wardrobeOpen=true;
@@ -112,6 +117,10 @@ public sealed partial class LocalDominoTable
             rubies=(int)response["rubies"];
 #endif
             checkout=wardrobeOpen=false;
+            if(clothesShop){
+                InitClothesDraft();
+                outfitNote=price==0?"Outfit saved.":"Outfit equipped   /   "+price+" "+gearCurrency+" spent";
+            }
             Notify(price==0?"Profile saved":"Outfit equipped   /   "+price+" "+gearCurrency+" spent");
         }catch(Exception){
             if(this && Session==source){
@@ -178,6 +187,82 @@ public sealed partial class LocalDominoTable
         HomeButton(checkout?"Back":"Cancel",-245,-318,245,Velvet,Paper,ExitWardrobe);
         HomeButton(savingLook?"Saving...":total==0?"Save character":(checkout?"Buy & wear   ":"Review   ")+total+" "+gearCurrency,
             154,-318,436,total>balance?Velvet:Gold,total>balance?Mint:Dark,()=>{
+                if(total>balance || savingLook || loading || !walletReady)return;
+                if(total>0 && !checkout){checkout=true;Draw();return;}
+                SaveCharacter((int[])draft.Clone(),total);
+            });
+    }
+
+    void ShowClothes()
+    {
+        if(Session?.SignedIn!=true){
+            var msg=Label("Create a free account to customize your character and buy clothes.",0,30,780,26,Paper,true);
+            msg.textWrappingMode=TMPro.TextWrappingModes.Normal;
+            msg.rectTransform.sizeDelta=new Vector2(780,84);
+            ActionButton(home?"< Back":"To table",-150,-289,Resume);
+            ActionButton("Create account",120,-289,()=>OpenCreateAccount("Create a free account to customize your character and buy clothes."));
+            return;
+        }
+        if(!walletReady || gearPrices?.Length!=4){
+            Label(loading?"Loading clothes...":"Clothes unavailable. Reopen shop to retry.",0,20,800,26,Mint,true);
+            ActionButton(home?"< Back":"To table",0,-289,Resume);
+            return;
+        }
+        if(draft==null || draft.Length!=10) InitClothesDraft();
+#if DOMINO_RUBIES
+        bool premium=gearCurrency=="Rubies";
+        int balance=premium?rubies:coins;
+#else
+        int balance=coins;
+#endif
+        Box("Dressing room",-265,6,304,420,Velvet);
+        Box("Podium",-265,-158,220,22,Dark);
+        Character(draft,-265,2,344);
+        Label("Live preview",-265,194,260,20,Mint,true);
+        int total=OutfitTotal();
+        if(checkout){
+            Label("Confirm outfit",145,186,480,30,Paper,true);
+            int line=0;
+            for(int i=6;i<10;i++){
+                int price=ClothingPrice(i);
+                if(price>0){
+                    string nation=draft[i]<Nations.Length?Nations[draft[i]]:Choices[i][draft[i]];
+                    Label(nation+" "+Features[i]+"   "+price+" "+gearCurrency,145,108-56*line++,480,23,Mint);
+                }
+            }
+            Label("Balance after purchase   "+(balance-total),145,-150,480,24,Gold,true);
+        }else{
+            Label("Try on clothes — preview updates live",145,200,480,20,Mint);
+            for(int i=6;i<10;i++){
+                int index=i;
+                float y=136-88*(i-6);
+                int price=ClothingPrice(i);
+                Label(Features[i],-12,y,160,22,Mint,true);
+                var choiceLbl=Label(Choices[i][draft[i]],218,y+6,168,22,Paper,true);
+                choiceLbl.enableAutoSizing=true;
+                choiceLbl.fontSizeMin=14;
+                Label(price>0?price+" "+gearCurrency:draft[i]==0?"Free":"Owned",218,y-24,176,18,Gold);
+                for(int k=-1;k<=1;k+=2){
+                    int dir=k;
+                    HomeButton(dir<0?"<":">",218+dir*122,y,58,Velvet,Gold,()=>{
+                        if(savingLook || loading)return;
+                        int n=Choices[index].Length;
+                        do { draft[index]=(draft[index]+n+dir)%n; }
+                        while (!CanOffer(gearCurrency) && ClothingPrice(index)>0);
+                        outfitNote=null;
+                        Draw();
+                    });
+                }
+            }
+        }
+        Label(outfitNote??(!CanOffer(gearCurrency)?"Choose from your collection.":total>balance?"Not enough "+gearCurrency+". Choose another outfit.":"Only new clothing costs "+gearCurrency+"."),0,-224,840,21,Mint);
+        HomeButton(checkout?"Cancel":(home?"< Back":"To table"),-235,-289,230,Velvet,Paper,()=>{
+            if(savingLook)return;
+            if(checkout){checkout=false;Draw();}
+            else Resume();
+        });
+        HomeButton(savingLook?"Saving...":total==0?"Save outfit":(checkout?"Buy & wear   ":"Review   ")+total+" "+gearCurrency,
+            135,-289,430,total>balance?Velvet:Gold,total>balance?Mint:Dark,()=>{
                 if(total>balance || savingLook || loading || !walletReady)return;
                 if(total>0 && !checkout){checkout=true;Draw();return;}
                 SaveCharacter((int[])draft.Clone(),total);

@@ -40,7 +40,7 @@ public sealed partial class LocalDominoTable
     {
         if(Session==null || Session.Busy || loading)return;
         home=true;
-        rooms=showroom=placementShop=rubyShop=false;
+        rooms=showroom=placementShop=clothesShop=rubyShop=false;
         editing=previewTheme=confirm=confirmPlacement=-1;
         roomHint=null;
         selected=null;

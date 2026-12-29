@@ -178,7 +178,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(loading)return;
         if(Session==null){ PlayerPrefs.SetString(ThemeKey,string.Join(",",themes)); PlayerPrefs.Save(); }
         editing=-1;
-        placementShop=false;
+        placementShop=clothesShop=false;
+        checkout=false;
+        outfitNote=null;
         confirm=confirmPlacement=-1;
         nextMove=Time.unscaledTime+1;
         Draw();
@@ -562,7 +564,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         else knockedSeat = -1;
         nextMove = Time.unscaledTime+.65f;
-        if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
+        if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !clothesShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
         else Draw();
     }
 
@@ -582,7 +584,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         selected=null;
         recent="";
         knockedSeat=-1;
-        home=rooms=multiplayer=waiting=expired=showroom=placementShop=rubyShop=false;
+        home=rooms=multiplayer=waiting=expired=showroom=placementShop=clothesShop=rubyShop=false;
         confirm=confirmPlacement=lobbySection=-1;
         activeModeTip=null;
         LoadBotNames();
@@ -724,7 +726,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(rubyShop && Input.GetKeyDown(KeyCode.Escape)){rubyShop=false;notice=null;Draw();return;}
         TickChat();
 #if UNITY_STANDALONE && !UNITY_EDITOR
-        if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0 || confirmPlacement>=0) { confirm=confirmPlacement=-1;notice=null;Draw(); } else if (showroom || placementShop) { if(!finishing) {showroom=placementShop=false;confirm=confirmPlacement=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
+        if (Input.GetKeyDown(KeyCode.Escape)) { if (confirm>=0 || confirmPlacement>=0) { confirm=confirmPlacement=-1;notice=null;Draw(); } else if (clothesShop && checkout) { if(!savingLook) {checkout=false;Draw();} } else if (showroom || placementShop || clothesShop) { if(!finishing && !savingLook) {showroom=placementShop=clothesShop=false;checkout=false;outfitNote=null;confirm=confirmPlacement=-1;Draw();} } else if (editing>=0) Resume(); else Application.Quit(); }
 #endif
         if (finishing) return;
         var activeField = ActiveInputField();
@@ -743,13 +745,13 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (knockedSeat >= 0 && Time.unscaledTime >= knockedUntil)
         {
             knockedSeat = -1;
-            if (!home && !rooms && !waiting && !expired && !accountScreen && !submitting && !HasRecap && error == null && !finishing && !dealing && !dragFace && Game != null && editing < 0 && !showroom && !placementShop && !rubyShop && !gameSettings && !friendsOpen && !helpOpen && !inboxOpen)
+            if (!home && !rooms && !waiting && !expired && !accountScreen && !submitting && !HasRecap && error == null && !finishing && !dealing && !dragFace && Game != null && editing < 0 && !showroom && !placementShop && !clothesShop && !rubyShop && !gameSettings && !friendsOpen && !helpOpen && !inboxOpen)
                 Draw();
         }
         if(accountScreen || submitting || HasRecap)return;
         FriendsTick();
         if(home){
-            if(!loading && !showroom && !placementShop && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
+            if(!loading && !showroom && !placementShop && !clothesShop && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
                 resetTime=0;Wallet();
             }
             return;
@@ -762,7 +764,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (Session.Live!=wasLive) { wasLive=Session.Live; Draw(); }
             if (Session.Busy || Game==null) return;
         }
-        if (dealing || activeModeTip!=null || editing>=0 || showroom || placementShop || rubyShop || multiplayer || rooms) return;
+        if (dealing || activeModeTip!=null || editing>=0 || showroom || placementShop || clothesShop || rubyShop || multiplayer || rooms) return;
         if (!Game.Finished && Game.Turn != 0 && Time.unscaledTime >= nextMove)
         {
             if (Session!=null) { Session.Request("bot"); return; }
@@ -891,7 +893,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         feltRect = felt.rectTransform;
         if(home || rooms || waiting || expired || error!=null || finishing || accountScreen)gameSettings=false;
         if(home || rooms || waiting || expired || accountScreen || error!=null || HasRecap)dealing=false;
-        if(home || accountScreen || HasRecap || error!=null || friendsOpen || helpOpen || inboxOpen || gameSettings || showroom || placementShop || rubyShop || editing>=0)activeModeTip=null;
+        if(home || accountScreen || HasRecap || error!=null || friendsOpen || helpOpen || inboxOpen || gameSettings || showroom || placementShop || clothesShop || rubyShop || editing>=0)activeModeTip=null;
         bool inLobby = !accountScreen && !HasRecap && !helpOpen && !inboxOpen && error==null && !friendsOpen && !home && (rooms || expired) && !waiting;
         if (inLobby && !wasLobby) lobbySection = -1;
         wasLobby = inLobby;
@@ -910,14 +912,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(friendsOpen){FriendsScreen();return;}
         if(home){
             if(!finishing){
-                if(showroom || placementShop || editing>=0 || rubyShop) Merchant(); else HomeScreen();
+                if(showroom || placementShop || clothesShop || editing>=0 || rubyShop) Merchant(); else HomeScreen();
             }
             return;
         }
         if (rooms || waiting || expired) { Rooms(); return; }
         if (Game==null) { Label("Connecting to server...",0,0,w-40,34,Paper,true); return; }
-        if (!finishing && (showroom || placementShop || editing>=0 || rubyShop)) { Merchant(); return; }
-        if (showroom || placementShop || rubyShop) return;
+        if (!finishing && (showroom || placementShop || clothesShop || editing>=0 || rubyShop)) { Merchant(); return; }
+        if (showroom || placementShop || clothesShop || rubyShop) return;
         float top = h/2;
         Box("Header",0,top-38,w+60,76,Dark);
         Box("Emblem",50-w/2,top-38,25,50,Color.white,art.Face(2,3,themes[0])).rectTransform.localRotation = Quaternion.Euler(0,0,15);

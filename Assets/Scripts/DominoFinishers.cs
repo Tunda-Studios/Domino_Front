@@ -296,7 +296,7 @@ public sealed partial class LocalDominoTable
             (message,refresh)=>{
                 if (refresh) { Wallet(); return; }
                 notice=message;
-                if ((showroom || placementShop || editing>=0 || rubyShop) && !finishing) Draw();
+                if ((showroom || placementShop || clothesShop || editing>=0 || rubyShop) && !finishing) Draw();
             });
         store.Connect();
     }
@@ -305,7 +305,7 @@ public sealed partial class LocalDominoTable
     {
         confirm=confirmPlacement=-1;
         previewTheme=-1;
-        showroom=placementShop=false;
+        showroom=placementShop=clothesShop=false;
         editing=-1;
         notice=Session?.SignedIn!=true ? "Sign in to buy Rubies so purchases stay linked to your account." : null;
         rubyShop=true;
@@ -363,7 +363,7 @@ public sealed partial class LocalDominoTable
         loading=true;
         notice=null;
         confirm=confirmPlacement=-1;
-        if ((home || showroom || placementShop || editing>=0 || rubyShop) && !finishing) Draw();
+        if ((home || showroom || placementShop || clothesShop || editing>=0 || rubyShop) && !finishing) Draw();
         try
         {
             var quote=action=="buyPlacement"?placements?[id]:action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
@@ -561,7 +561,7 @@ public sealed partial class LocalDominoTable
 #else
         const int backX=0;
 #endif
-        ActionButton(home?"< Back":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"< Back":"To table",backX,-289,()=>{showroom=placementShop=clothesShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 
     void ShowFx()
@@ -633,6 +633,6 @@ public sealed partial class LocalDominoTable
 #else
         const int backX=0;
 #endif
-        ActionButton(home?"< Back":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"< Back":"To table",backX,-289,()=>{showroom=placementShop=clothesShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 }

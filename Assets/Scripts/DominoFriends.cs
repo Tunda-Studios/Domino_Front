@@ -13,7 +13,7 @@ public sealed partial class LocalDominoTable
     {
         if(!Application.isFocused || Session?.SignedIn!=true || addingFriend || fetchingFriends || submitting || removing!=null ||
             Time.unscaledTime<nextFriends)return;
-        if(friendsOpen || ((home || waiting) && !showroom && editing<0)) FetchFriends();
+        if(friendsOpen || ((home || waiting) && !showroom && !placementShop && !clothesShop && editing<0)) FetchFriends();
     }
 
     async void FetchFriends(string action=null,string code=null,string room=null)

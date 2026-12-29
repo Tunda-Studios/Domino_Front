@@ -146,7 +146,7 @@ public sealed partial class LocalDominoTable
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
         walletVersion++; walletReady=loading=false;sets=effects=null;
-        expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=false;
+        expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=false;
         confirm=confirmPlacement=editing=previewTheme=lobbySection=-1;
         coins=equipped=equippedPlacement=0;
         for(int i=0;i<4;i++) themes[i]=i;
@@ -163,7 +163,7 @@ public sealed partial class LocalDominoTable
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
         walletVersion++; walletReady=loading=false; sets=effects=null;
-        expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=false;
+        expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=false;
         confirm=confirmPlacement=editing=previewTheme=lobbySection=-1;
         coins=equipped=equippedPlacement=0;
         for(int i=0;i<4;i++) themes[i]=i;
