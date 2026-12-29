@@ -100,9 +100,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: Unity-Library-iOS-v2-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Unity-Library-iOS-v3-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            Unity-Library-iOS-v2-
+            Unity-Library-iOS-v3-
+
+      - name: Add 8 GB swap space for Unity Linux build
+        run: |
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
 
       - name: Build Unity iOS Xcode project
         uses: game-ci/unity-builder@v4

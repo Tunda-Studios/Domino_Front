@@ -1,7 +1,7 @@
 {
-  "production": false,
+  "production": true,
   "android": "ca-app-pub-3062156570139846/6342974967",
   "ios": "ca-app-pub-3062156570139846/8082385860",
-  "interstitialAndroid": "",
-  "interstitialIos": ""
+  "interstitialAndroid": "ca-app-pub-3062156570139846/7386940811",
+  "interstitialIos": "ca-app-pub-3062156570139846/5814004696"
 }
