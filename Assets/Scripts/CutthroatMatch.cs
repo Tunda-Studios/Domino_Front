@@ -20,6 +20,7 @@ public sealed class CutthroatMatch
     public bool Finished { get; private set; }
     public int TargetWins { get; private set; } = 6;
     public string MatchRule { get; private set; } = "first_to_6";
+    public bool IsTeams => MatchRule == "teams";
     public int Winner { get; private set; } = -1;
     public bool EveryoneBrokeOut
     {
@@ -61,10 +62,14 @@ public sealed class CutthroatMatch
         if(Seats<2 || Seats>4)throw new FormatException("Expected two to four seats");
         Stock=(int?)state["stockCount"]??0;
         TargetWins=Math.Max(1,(int?)state["targetWins"]??6);
-        MatchRule=(string)state["matchRule"]=="cutthroat" ? "cutthroat" : "first_to_6";
+        string rawRule=(string)state["matchRule"];
+        MatchRule=rawRule=="teams" ? "teams" : rawRule=="cutthroat" ? "cutthroat" : "first_to_6";
         OpeningLeft=(int?)state["openingLeft"]??6;
         OpeningRight=(int?)state["openingRight"]??6;
         int local=(int?)state["viewerIndex"]??0;
+        int MapSkin(JToken t) => t?["skin"]!=null && t["skin"].Type!=JTokenType.Null
+            ? (((int)t["skin"]%Seats)+Seats-local)%Seats
+            : -1;
         Round = (int)state["roundNumber"];
         Turn = ((int)state["currentTurnIndex"]+Seats-local)%Seats;
         Finished = (string)state["phase"]=="round_end";
@@ -77,7 +82,7 @@ public sealed class CutthroatMatch
             counts[i] = (int)p["count"];
             Wins[i] = (int)p["wins"];
             if (Finished && p["hand"] is JArray seatHand)
-                foreach (var t in seatHand) Hands[i].Add(new Domino((int)t["left"],(int)t["right"]));
+                foreach (var t in seatHand) Hands[i].Add(new Domino((int)t["left"],(int)t["right"],null,MapSkin(t)));
         }
         string winner = (string)state["lastRoundWinnerUserId"];
         Winner = winner==null ? -1 : seats[winner];
@@ -94,15 +99,15 @@ public sealed class CutthroatMatch
             for (int i = 0; i < Seats; i++)
                 if (Wins[i] == 0) SixedSeats.Add(i);
         if (Hands[0].Count == 0 && players[local]["hand"] is JArray localHand)
-            foreach (var t in localHand) Hands[0].Add(new Domino((int)t["left"],(int)t["right"]));
+            foreach (var t in localHand) Hands[0].Add(new Domino((int)t["left"],(int)t["right"],null,MapSkin(t)));
         foreach (var t in state["board"])
-            Board.Add(new Domino((int)t["left"],(int)t["right"],seats[(string)t["playedBy"]].ToString()));
+            Board.Add(new Domino((int)t["left"],(int)t["right"],seats[(string)t["playedBy"]].ToString(),MapSkin(t)));
     }
 
     public CutthroatMatch(int? seed = null, int targetWins = 6, string matchRule = "first_to_6")
     {
         TargetWins = Math.Max(1, targetWins);
-        MatchRule = matchRule == "cutthroat" ? "cutthroat" : "first_to_6";
+        MatchRule = matchRule == "teams" ? "teams" : matchRule == "cutthroat" ? "cutthroat" : "first_to_6";
         random = seed.HasValue ? new Random(seed.Value) : new Random();
         for (int i=0; i<4; i++) Hands[i] = new List<Domino>();
         Deal();
@@ -119,12 +124,26 @@ public sealed class CutthroatMatch
         var deck = new List<Domino>();
         for (int a=0; a<=6; a++)
             for (int b=a; b<=6; b++) deck.Add(new Domino(a,b));
+        int[] skins = null;
+        if (IsTeams)
+        {
+            skins = new int[28];
+            for (int k=0; k<28; k++) skins[k] = k % 4;
+            for (int k=27; k>0; k--)
+            {
+                int s = random.Next(k+1);
+                int tmp = skins[s];
+                skins[s] = skins[k];
+                skins[k] = tmp;
+            }
+        }
         Turn = Winner;
         for (int i=27; i>=0; i--)
         {
             int j = random.Next(i+1);
             var tile = deck[j];
             deck[j] = deck[i];
+            if (skins != null) tile.skin = skins[i];
             Hands[i%4].Add(tile);
             if (Winner < 0 && tile.left == 6) Turn = i%4;
         }
@@ -158,14 +177,30 @@ public sealed class CutthroatMatch
             if (Hands[Turn].Count == 0) End(Turn);
             else if (!CanPlay(0) && !CanPlay(1) && !CanPlay(2) && !CanPlay(3))
             {
-                int low = int.MaxValue, best = 0;
-                for (int i=0; i<4; i++)
+                if (IsTeams)
                 {
-                    int sum = 0;
-                    foreach (var t in Hands[i]) sum += t.left + t.right;
-                    if (sum < low) { best = i; low = sum; }
+                    int low = int.MaxValue, best = -1;
+                    bool crossTeamTie = false;
+                    for (int i=0; i<4; i++)
+                    {
+                        int sum = 0;
+                        foreach (var t in Hands[i]) sum += t.left + t.right;
+                        if (sum < low) { low = sum; best = i; crossTeamTie = false; }
+                        else if (sum == low && best >= 0 && (i%2) != (best%2)) crossTeamTie = true;
+                    }
+                    End(crossTeamTie ? -1 : best);
                 }
-                End(Wins[best] > 0 ? best : -1);
+                else
+                {
+                    int low = int.MaxValue, best = 0;
+                    for (int i=0; i<4; i++)
+                    {
+                        int sum = 0;
+                        foreach (var t in Hands[i]) sum += t.left + t.right;
+                        if (sum < low) { best = i; low = sum; }
+                    }
+                    End(Wins[best] > 0 ? best : -1);
+                }
             }
         }
         if (!Finished) Turn = (Turn+1)%4;
@@ -176,7 +211,11 @@ public sealed class CutthroatMatch
     {
         Finished = true;
         Winner = seat;
-        if (seat >= 0) Wins[seat]++;
+        if (seat >= 0)
+        {
+            Wins[seat]++;
+            if (IsTeams) Wins[(seat+2)%4]++;
+        }
         SixedSeats.Clear();
         if (MatchOver)
             for (int i = 0; i < Seats; i++)

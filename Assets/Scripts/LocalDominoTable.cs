@@ -408,14 +408,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(waiting){
             ChatButton(325,330);
             Label(quickRoom?"Quick Match":"Private room",0,270,820,44,Paper,true);
-            string ruleText=matchRule=="cutthroat"?"Cut-Throat":"First to "+ruleTargetWins;
+            string ruleText=matchRule=="teams"?"2v2 Teams":matchRule=="cutthroat"?"Cut-Throat":"First to "+ruleTargetWins;
             Label(seated+" of "+capacity+" seated   /   "+(capacity==4?"Block":"Draw")+"   /   "+ruleText+(blitz?"   /   Blitz "+FormatDuration(ruleBlitzSeconds):""),0,209,810,23,Mint);
             for(int i=0;i<capacity;i++){
                 float x=(i-(capacity-1)*.5f)*195;
                 var seatBox=Box("Seat "+i,x,80,176,182,new Color32(19,65,69,255));
                 if(i<seated){
-                    Box("Player "+i,x,102,48,96,Color.white,art.Back(themes[i]));
-                    Label(Names[i],x,21,169,22,Paper,true);
+                    Box("Player "+i,x,102,48,96,Color.white,art.Back(matchRule=="teams"?0:themes[i]));
+                    Label(matchRule=="teams" && i==2 ? Names[i]+" (Partner)" : Names[i],x,21,169,22,matchRule=="teams" && i==2 ? Gold : Paper,true);
                 } else {
                     if(!quickRoom) Click(seatBox,OpenFriends);
                     Label("+",x,102,154,48,quickRoom?Mint:Gold,true);
@@ -441,26 +441,53 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             return;
         }
         bool signedIn=Session.SignedIn;
-        if(!signedIn && lobbyMode>2) lobbyMode=2;
-        lobbySeats=Mathf.Clamp(lobbySeats,2,4);
         bool isCutthroat=matchRule=="cutthroat";
+        bool isTeams=matchRule=="teams";
+        if(isTeams && lobbyMode==1) lobbyMode=0;
+        if(!signedIn && lobbyMode>2) lobbyMode=2;
+        lobbySeats=isTeams ? 4 : Mathf.Clamp(lobbySeats,2,4);
         const string livePrompt="Create a free account to play Quick Match, Blitz, and with friends.";
 
         Label("Game lobby",0,274,520,42,Paper,true);
 
-        DropdownField(0,"Game mode",isCutthroat?"Cut-Throat":"First to "+ruleTargetWins,178);
-        Label(isCutthroat
+        DropdownField(0,"Game mode",isTeams?"Teams — 2v2 Blitz (1 min)":isCutthroat?"Cut-Throat":"First to "+ruleTargetWins,178);
+        Label(isTeams
+            ?"2v2 partners across the table  /  First team to "+ruleTargetWins+" wins"
+            :isCutthroat
             ?"Ends at "+ruleTargetWins+" wins or once everyone breaks out"
             :"First player to "+ruleTargetWins+" wins  /  0 wins = Six-Love",0,130,780,18,Mint);
 
-        string modeValue=lobbyMode==0?(signedIn?"Quick Match":"Quick Match (Account)")
-            :lobbyMode==1?(signedIn?"Blitz":"Blitz (Account)")
-            :lobbyMode==2?"Solo Practice"
-            :lobbyMode==3?"Private Room"
-            :"Join by Room Code";
+        string modeValue=isTeams
+            ?(lobbyMode==0?(signedIn?"Quick Match (2v2 Blitz)":"Quick Match (Account)")
+                :lobbyMode==2?"Solo vs Bots (2v2)"
+                :lobbyMode==3?"Private Room (2v2 Blitz)"
+                :"Join by Room Code")
+            :(lobbyMode==0?(signedIn?"Quick Match":"Quick Match (Account)")
+                :lobbyMode==1?(signedIn?"Blitz":"Blitz (Account)")
+                :lobbyMode==2?"Solo Practice"
+                :lobbyMode==3?"Private Room"
+                :"Join by Room Code");
         DropdownField(1,"Match type",modeValue,76);
 
-        if(lobbyMode==2 || lobbyMode==3)
+        if(lobbyMode==4)
+        {
+            var codeInput=AccountField("Room code",enteredRoomCode,-52);
+            codeInput.characterLimit=24;
+            codeInput.onValueChanged.AddListener(value=>enteredRoomCode=value);
+            HomeButton("Paste",368,-52,110,new Color32(21,74,76,255),Paper,()=>{
+                enteredRoomCode=(GUIUtility.systemCopyBuffer??"").Trim();
+                roomHint=null;
+                Draw();
+            });
+        }
+        else if(isTeams)
+        {
+            Box("Lobby info pill",0,-8,750,52,new Color32(16,56,60,255));
+            var info=Label("2v2 Teams  /  60s Blitz  /  Shuffled tile colors",0,-8,720,21,Mint,true);
+            info.enableAutoSizing=true;
+            info.fontSizeMin=14;
+        }
+        else if(lobbyMode==2 || lobbyMode==3)
         {
             string seatsText=lobbySeats==2?"2 Players (14 in stock)"
                 :lobbySeats==3?"3 Players (7 in stock)"
@@ -474,21 +501,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             info.enableAutoSizing=true;
             info.fontSizeMin=14;
         }
-        else if(lobbyMode==4)
-        {
-            var codeInput=AccountField("Room code",enteredRoomCode,-52);
-            codeInput.characterLimit=24;
-            codeInput.onValueChanged.AddListener(value=>enteredRoomCode=value);
-            HomeButton("Paste",368,-52,110,new Color32(21,74,76,255),Paper,()=>{
-                enteredRoomCode=(GUIUtility.systemCopyBuffer??"").Trim();
-                roomHint=null;
-                Draw();
-            });
-        }
 
-        bool showCustom=lobbyMode==3 && customTimer;
+        bool showCustom=!isTeams && lobbyMode==3 && customTimer;
         TextMeshProUGUI timerDropVal=null;
-        if(lobbyMode==3)
+        if(!isTeams && lobbyMode==3)
         {
             string timerVal=customTimer
                 ?"Custom ("+FormatDuration(EffectivePrivateTimer())+")"
@@ -555,19 +571,19 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         float hintY=showCustom?-342f:-336f;
 
         if(lobbyMode==0)
-            HomeButton("Find Quick Match",0,ctaY,380,Gold,Dark,()=>{
+            HomeButton(isTeams?"Find 2v2 Blitz Match":"Find Quick Match",0,ctaY,380,Gold,Dark,()=>{
                 if(!signedIn){OpenCreateAccount(livePrompt);return;}
-                Session.Request("quick",seconds:ruleQuickSeconds,matchRule:matchRule);
+                Session.Request("quick",seconds:isTeams?ruleBlitzSeconds:ruleQuickSeconds,seats:4,matchRule:matchRule);
             });
         else if(lobbyMode==1)
             HomeButton("Start Blitz",0,ctaY,380,Gold,Dark,()=>{
                 if(!signedIn){OpenCreateAccount(livePrompt);return;}
-                Session.Request("quick",seconds:ruleBlitzSeconds,matchRule:matchRule);
+                Session.Request("quick",seconds:ruleBlitzSeconds,seats:4,matchRule:matchRule);
             });
         else if(lobbyMode==2)
-            HomeButton("Start Solo Practice",0,ctaY,380,Gold,Dark,()=>Session.Request("new",seats:lobbySeats,matchRule:matchRule));
+            HomeButton(isTeams?"Start 2v2 vs Bots":"Start Solo Practice",0,ctaY,380,Gold,Dark,()=>Session.Request("new",seconds:isTeams?ruleBlitzSeconds:ruleQuickSeconds,seats:isTeams?4:lobbySeats,matchRule:matchRule));
         else if(lobbyMode==3)
-            HomeButton("Create Private Room",0,ctaY,380,Gold,Dark,()=>Session.Request("host",seconds:EffectivePrivateTimer(),seats:lobbySeats,matchRule:matchRule));
+            HomeButton(isTeams?"Create 2v2 Private Room":"Create Private Room",0,ctaY,380,Gold,Dark,()=>Session.Request("host",seconds:isTeams?ruleBlitzSeconds:EffectivePrivateTimer(),seats:isTeams?4:lobbySeats,matchRule:matchRule));
         else
             HomeButton("Join Room",0,ctaY,380,Gold,Dark,()=>{
                 string id=(enteredRoomCode??"").Trim();
@@ -596,17 +612,31 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Label(roomHint??(expired?"Previous turn expired":"Choose your options above and tap Start."),0,hintY,810,20,roomHint!=null?Gold:Mint);
 
         if(openDropdown==0)
-            DropdownMenu(178,new[]{"Cut-Throat (All Breakout)","First to "+ruleTargetWins},isCutthroat?0:1,i=>{matchRule=i==0?"cutthroat":"first_to_6";});
+            DropdownMenu(178,new[]{"Cut-Throat (All Breakout)","First to "+ruleTargetWins,"Teams — 2v2 Blitz (1 min)"},isCutthroat?0:isTeams?2:1,i=>{
+                matchRule=i==0?"cutthroat":i==2?"teams":"first_to_6";
+                if(matchRule=="teams"){
+                    lobbySeats=4;
+                    customTimer=false;
+                    if(lobbyMode==1) lobbyMode=0;
+                }
+            });
         else if(openDropdown==1)
         {
-            if(signedIn)
+            if(isTeams)
+            {
+                if(signedIn)
+                    DropdownMenu(76,new[]{"Quick Match (2v2 Blitz)","Solo vs Bots (2v2)","Private Room (2v2 Blitz)","Join by Room Code"},lobbyMode==0?0:lobbyMode==2?1:lobbyMode==3?2:3,i=>{lobbyMode=i==0?0:i==1?2:i==2?3:4;roomHint=null;});
+                else
+                    DropdownMenu(76,new[]{"Solo vs Bots (2v2)","Quick Match (Account)"},lobbyMode==2?0:1,i=>{lobbyMode=i==0?2:0;roomHint=null;});
+            }
+            else if(signedIn)
                 DropdownMenu(76,new[]{"Quick Match","Blitz","Solo Practice","Private Room","Join by Room Code"},lobbyMode,i=>{lobbyMode=i;roomHint=null;});
             else
                 DropdownMenu(76,new[]{"Solo Practice","Quick Match (Account)","Blitz (Account)"},lobbyMode==2?0:lobbyMode==0?1:2,i=>{lobbyMode=i==0?2:i==1?0:1;roomHint=null;});
         }
-        else if(openDropdown==2 && (lobbyMode==2 || lobbyMode==3))
+        else if(openDropdown==2 && !isTeams && (lobbyMode==2 || lobbyMode==3))
             DropdownMenu(-8,new[]{"2 Players (14 in stock)","3 Players (7 in stock)","4 Players (Block)"},lobbySeats-2,i=>{lobbySeats=i+2;});
-        else if(openDropdown==3 && lobbyMode==3)
+        else if(openDropdown==3 && !isTeams && lobbyMode==3)
         {
             var timerLabels=new string[rulePrivateTimers.Length+1];
             int timerIdx=customTimer?rulePrivateTimers.Length:System.Array.IndexOf(rulePrivateTimers,duration);
@@ -649,7 +679,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         expired=(string)state["status"]=="expired";
         quickRoom=(bool?)state["quick"]??false;
         if (state["matchRule"]!=null)
-            matchRule=(string)state["matchRule"]=="cutthroat"?"cutthroat":"first_to_6";
+        {
+            string rawRule=(string)state["matchRule"];
+            matchRule=rawRule=="teams"?"teams":rawRule=="cutthroat"?"cutthroat":"first_to_6";
+        }
         if (changed) {
             knockedSeat=-1;
             rooms=false;openDropdown=-1;roomHint=null;
@@ -724,11 +757,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         selected = null;
         recent = "";
         var last = state["lastMove"];
+        int lastSeat = -1;
+        bool lastPlacedTile = false;
         if (last!=null && (int)last["roundNumber"]==Game.Round)
         {
             var t = last["tile"] as Newtonsoft.Json.Linq.JObject;
-            int lastSeat = ((int)last["turnIndex"]+seated-local)%seated;
+            lastSeat = ((int)last["turnIndex"]+seated-local)%seated;
             bool knocked = last["drawn"]==null && t?["left"]==null;
+            lastPlacedTile = !knocked && last["drawn"]==null && t?["left"]!=null;
             recent = Names[lastSeat] + (last["drawn"]!=null ? " drew "+last["drawn"] : knocked ? " knocked" :
                 " played "+t["left"]+" : "+t["right"]);
             if (knocked)
@@ -740,7 +776,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             else knockedSeat = -1;
         }
         else knockedSeat = -1;
-        nextMove = Time.unscaledTime+.65f;
+        nextMove = Time.unscaledTime + (Game.IsTeams && lastSeat == 2 && lastPlacedTile ? 1.25f : .65f);
         if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !clothesShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
         else Draw();
     }
@@ -968,7 +1004,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         else knockedSeat = -1;
         selected = null;
-        nextMove = Time.unscaledTime + 1.05f;
+        nextMove = Time.unscaledTime + (Game.IsTeams && seat == 2 && tile != null ? 1.25f : 1.05f);
         FinishOrDraw(left,tile!=null);
     }
 
@@ -999,9 +1035,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             return;
         }
         if (Session.Busy) return;
-        if (!multiplayer) Session.Request("new", seats: Game.Seats, matchRule: rule);
-        else if (quickRoom) Session.Request("quick", seconds: blitz ? ruleBlitzSeconds : ruleQuickSeconds, matchRule: rule);
-        else Session.Request("host", seconds: EffectivePrivateTimer(), seats: Game.Seats, matchRule: rule);
+        if (!multiplayer) Session.Request("new", seconds: rule == "teams" ? ruleBlitzSeconds : ruleQuickSeconds, seats: rule == "teams" ? 4 : Game.Seats, matchRule: rule);
+        else if (quickRoom) Session.Request("quick", seconds: (blitz || rule == "teams") ? ruleBlitzSeconds : ruleQuickSeconds, seats: 4, matchRule: rule);
+        else Session.Request("host", seconds: rule == "teams" ? ruleBlitzSeconds : EffectivePrivateTimer(), seats: rule == "teams" ? 4 : Game.Seats, matchRule: rule);
     }
 
     void GoToLobby()
@@ -1139,10 +1175,24 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         UpdateBlitz();
         Box("Trim",0,top-77,w+60,2,Gold);
         if(multiplayer) ChatButton(78,top-38);
-        string activeRule = Game.MatchRule == "cutthroat" ? "Cut-Throat" : "First to " + Game.TargetWins;
-        var headerRule = Label(multiplayer ? "R" + Game.Round + " / " + activeRule : Game.Seats < 4 ? "R" + Game.Round + " / Stock " + Game.Stock + " / " + activeRule : "Round " + Game.Round + "  /  " + activeRule, multiplayer ? -67 : 24, top - 38, multiplayer ? 140 : 340, multiplayer ? 16 : 22, Mint);
-        headerRule.enableAutoSizing = true;
-        headerRule.fontSizeMin = 12;
+        if (Game.IsTeams)
+        {
+            float hx = multiplayer ? -67 : 24;
+            float hw = multiplayer ? 165 : 360;
+            var teamHead = Label("2v2 Teams  /  Blitz", hx, top - 25, hw, multiplayer ? 15 : 21, Gold, true);
+            teamHead.enableAutoSizing = true;
+            teamHead.fontSizeMin = 10;
+            var teamSub = Label("Your Team " + Game.Wins[0] + " - " + Game.Wins[1] + " Opponents", hx, top - 52, hw, multiplayer ? 14 : 18, Mint, true);
+            teamSub.enableAutoSizing = true;
+            teamSub.fontSizeMin = 10;
+        }
+        else
+        {
+            string activeRule = Game.MatchRule == "cutthroat" ? "Cut-Throat" : "First to " + Game.TargetWins;
+            var headerRule = Label(multiplayer ? "R" + Game.Round + " / " + activeRule : Game.Seats < 4 ? "R" + Game.Round + " / Stock " + Game.Stock + " / " + activeRule : "Round " + Game.Round + "  /  " + activeRule, multiplayer ? -67 : 24, top - 38, multiplayer ? 140 : 340, multiplayer ? 16 : 22, Mint);
+            headerRule.enableAutoSizing = true;
+            headerRule.fontSizeMin = 12;
+        }
         HomeButton("Settings",w/2-139,top-38,220,Gold,Dark,()=>{
             if(finishing || dragFace)return;
             gameSettings=!gameSettings;
@@ -1157,10 +1207,15 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         {
             float x = (i-Game.Seats*.5f)*span;
             bool active = !Game.Finished && Game.Turn == i;
+            bool isPartner = Game.IsTeams && i == 2;
             int count=Game.Count(i);
+            if (isPartner && !active) Box("Partner Rim "+i,x,top-155,span-8,142,Mint);
             Box("Seat "+i,x,top-155,span-14,136,active ? Gold : Dark);
             bool hasLook=multiplayer && seatLooks[i]?.Length>=10;
-            var title=Label(Names[i]+"  /  "+DominoArt.Titles[themes[i]],x+(hasLook?22:0),top-106,span-(hasLook?90:30),22,active ? Dark : Paper,true);
+            string seatTitle = isPartner
+                ? Names[i]+"  (PARTNER)"
+                : Game.IsTeams ? Names[i] : Names[i]+"  /  "+DominoArt.Titles[themes[i]];
+            var title=Label(seatTitle,x+(hasLook?22:0),top-106,span-(hasLook?90:30),22,active ? Dark : (isPartner ? Gold : Paper),true);
             title.enableAutoSizing=true;
             title.fontSizeMin=14;
             bool revealBlocked = Game.IsBlocked && Game.Hands[i]!=null && Game.Hands[i].Count>0;
@@ -1176,9 +1231,17 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             for(int j=0;j<tileCount;j++)
             {
                 float tileX=x+(j-(tileCount-1)*.5f)*(width+4);
-                Sprite tileSprite = revealBlocked
-                    ? art.Face(Game.Hands[i][j].left,Game.Hands[i][j].right,themes[i])
-                    : art.Back(themes[i]);
+                Sprite tileSprite;
+                if (revealBlocked)
+                {
+                    var rt = Game.Hands[i][j];
+                    int rTheme = Game.IsTeams && rt.skin >= 0 && rt.skin < themes.Length ? themes[rt.skin] : themes[i];
+                    tileSprite = art.Face(rt.left,rt.right,rTheme);
+                }
+                else
+                {
+                    tileSprite = art.Back(Game.IsTeams ? 0 : themes[i]);
+                }
                 Box("Seat "+i+(revealBlocked ? " face " : " back ")+j,tileX,top-181,width,width*2,Color.white,tileSprite);
             }
             if(showSix && Game.IsSixed(i))
@@ -1243,7 +1306,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 continue;
             }
             if (legal && (hints || t==selected)) Box("Legal move",x,y,Mathf.Min(step-2,unit+12),unit*2+12,t==selected ? Mint : Gold);
-            var face = Box("Hand "+t,x,y,unit,unit*2,!hints || legal || Game.Turn!=0 ? Color.white : new Color(.72f,.72f,.72f,1),art.Face(t.left,t.right,themes[0]));
+            int tileTheme = Game.IsTeams && t.skin >= 0 && t.skin < themes.Length ? themes[t.skin] : themes[0];
+            var face = Box("Hand "+t,x,y,unit,unit*2,!hints || legal || Game.Turn!=0 ? Color.white : new Color(.72f,.72f,.72f,1),art.Face(t.left,t.right,tileTheme));
             if (legal)
             {
                 if(hints) Box("Move marker",x,bottom+7,Mathf.Min(42,unit),7,t==selected ? Mint : Gold);
@@ -1310,7 +1374,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 bSub.fontSizeMin = 14;
             }
             string result = Game.Winner<0 ? "Blocked  /  No point" :
-                (Game.Winner==0 ? "You win" : Names[Game.Winner]+" wins")+(Game.MatchOver ? " the match!" : " the round!");
+                Game.IsTeams
+                    ? ((Game.Winner==0 || Game.Winner==2 ? "Your team wins" : "Opponents win")+(Game.MatchOver ? " the match!" : " the round!"))
+                    : ((Game.Winner==0 ? "You win" : Names[Game.Winner]+" wins")+(Game.MatchOver ? " the match!" : " the round!"));
             float resX = Game.MatchOver ? -195 : -135;
             float resW = Game.MatchOver ? 390 : 500;
             var resLabel = Label(result,resX,bar+7,resW,32,Paper,true);
@@ -1321,7 +1387,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 if (Game.MatchOver) { subLabel.enableAutoSizing=true; subLabel.fontSizeMin=14; }
             }
             if (Session!=null)
-                Label("+"+((roundPaid??reward)+(Game.Winner==0 ? (winPaid??bonus) : 0))+" Coins",w/2-109,bottom+195,206,22,Gold,true);
+                Label("+"+((roundPaid??reward)+((Game.Winner==0 || (Game.IsTeams && Game.Winner==2)) ? (winPaid??bonus) : 0))+" Coins",w/2-109,bottom+195,206,22,Gold,true);
             if (Game.MatchOver)
             {
                 if (Session != null || gameEndpoint != null)
@@ -1414,7 +1480,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             float x=best[i].x*s, y=center+best[i].y*s;
             var t=Game.Board[i];
             float reach=(bend ? .5f : HalfWidth(i))*s;
-            var sprite = art.Face(t.left,t.right,themes[int.Parse(t.ownerId)]);
+            int tileTheme = Game.IsTeams && t.skin >= 0 && t.skin < themes.Length ? themes[t.skin] : themes[int.Parse(t.ownerId)];
+            var sprite = art.Face(t.left,t.right,tileTheme);
             float angle = bend || t.left==t.right ? 0 : reverse ? -90 : 90;
             var shadow = Box("Shadow",x,y-4,s,s*2,Shade,sprite);
             var face = Box("Board "+t,x,y,s,s*2,Color.white,sprite);

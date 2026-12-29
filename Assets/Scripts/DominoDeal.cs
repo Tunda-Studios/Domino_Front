@@ -185,10 +185,11 @@ public sealed partial class LocalDominoTable
                 rt.sizeDelta=new Vector2(size*Mathf.Abs(1-2*flip),size*2);
                 if(flip>.5f){
                     var tile=match.Hands[0][slotFor[i]];
-                    var nextSprite=art.Face(tile.left,tile.right,themes[0]);
+                    int tileTheme=match.IsTeams && tile.skin>=0 && tile.skin<themes.Length ? themes[tile.skin] : themes[0];
+                    var nextSprite=art.Face(tile.left,tile.right,tileTheme);
                     if(image.sprite!=nextSprite)image.sprite=nextSprite;
                 }else if(u>.5f && i<dealt){
-                    var nextSprite=art.Back(themes[seatFor[i]]);
+                    var nextSprite=art.Back(match.IsTeams ? 0 : themes[seatFor[i]]);
                     if(image.sprite!=nextSprite)image.sprite=nextSprite;
                 }
             }
@@ -348,7 +349,7 @@ public sealed partial class LocalDominoTable
                 int inRow=r==rows-1 ? tileCount-r*cols : cols;
                 float tx=(c-(inRow-1)*.5f)*(tw+5f);
                 float ty=tileCenterY+((rows-1)*.5f-r)*(th+6f);
-                var img=Box("RevealTile "+i+"_"+j,tx,ty,tw,th,Color.white,art.Back(themes[i]));
+                var img=Box("RevealTile "+i+"_"+j,tx,ty,tw,th,Color.white,art.Back(match.IsTeams ? 0 : themes[i]));
                 seatTiles[i].Add(img);
             }
 
@@ -404,8 +405,10 @@ public sealed partial class LocalDominoTable
                             tiles[j].rectTransform.localScale=new Vector3(sx,1f,1f);
                             if(fu>=.5f && !seatTileFlipped[i][j]){
                                 seatTileFlipped[i][j]=true;
-                                if(hand!=null && j<hand.Count)
-                                    tiles[j].sprite=art.Face(hand[j].left,hand[j].right,themes[i]);
+                                if(hand!=null && j<hand.Count){
+                                    int tileTheme=match.IsTeams && hand[j].skin>=0 && hand[j].skin<themes.Length ? themes[hand[j].skin] : themes[i];
+                                    tiles[j].sprite=art.Face(hand[j].left,hand[j].right,tileTheme);
+                                }
                             }
                         }
                         if(fu>=.5f && !seatFlipped[i]){

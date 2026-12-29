@@ -73,11 +73,13 @@ public sealed partial class LocalDominoTable
         capturingPlacement=false;
         if(!finishing || !landingFace){
             finishing=false;
-            if(placed) PlaySfx(Game.Finished && Game.Winner==0 ? DominoSfxKind.Win : DominoSfxKind.Place);
+            if(placed) PlaySfx(Game.Finished && (Game.Winner==0 || (Game.IsTeams && Game.Winner==2)) ? DominoSfxKind.Win : DominoSfxKind.Place);
             if(placed && landingFace!=null){
                 int pStyle=seat==0?equippedPlacement:multiplayer?seatPlacements[seat]:0;
                 if(pStyle>0 && pStyle<=3) StartCoroutine(PlacementBurst(landingFace.rectTransform,pStyle-1));
             }
+            if(placed && Game.IsTeams && seat==2 && landingFace!=null && landingIndex>=0 && landingIndex<Game.Board.Count)
+                StartCoroutine(PartnerPlayHighlight(landingFace.rectTransform,Game.Board[landingIndex]));
             landingFace=null;
             if(ShouldPlayBlockReveal()){
                 MarkBlockRevealed();
@@ -87,6 +89,58 @@ public sealed partial class LocalDominoTable
         }
         PlaySfx(seat==0 ? DominoSfxKind.Win : DominoSfxKind.Slam);
         StartCoroutine(Slam(style,seat==0?"DOMINO!":Names[seat].ToUpperInvariant()+"  WINS"));
+    }
+
+    IEnumerator PartnerPlayHighlight(RectTransform tile,Domino played)
+    {
+        var stage=root;
+        if(!stage || !tile || played==null) yield break;
+        var pos=tile.anchoredPosition;
+        float haloSize=Mathf.Max(tile.rect.width,tile.rect.height)*2.2f;
+        var prevCounter=counter;
+        counter=null;
+        var halo=Box("PartnerHalo",pos.x,pos.y,haloSize,haloSize,new Color(Mint.r,Mint.g,Mint.b,0f),art.Glow);
+        if(halo) halo.transform.SetSiblingIndex(tile.GetSiblingIndex());
+        float badgeY=h*.5f-246f;
+        var callout=Node("PartnerCallout",0,badgeY,340,42);
+        counter=callout;
+        var rim=Box("PartnerCalloutRim",0,0,344,44,Gold);
+        var bg=Box("PartnerCalloutBg",0,0,338,38,Dark);
+        var txt=Label("PARTNER PLAYED "+played.left+" | "+played.right,0,0,324,20,Mint,true);
+        if(txt){
+            txt.enableAutoSizing=true;
+            txt.fontSizeMin=13;
+        }
+        counter=prevCounter;
+        const float dur=.95f;
+        for(float clock=0;clock<dur;clock+=Time.deltaTime){
+            if(!stage || stage!=root) yield break;
+            float u=Mathf.Clamp01(clock/dur);
+            float fadeIn=Mathf.Clamp01(clock/.12f);
+            float fadeOut=Mathf.Clamp01((dur-clock)/.22f);
+            float alpha=fadeIn*fadeOut;
+            float pulse=.5f+.5f*Mathf.Sin(clock*13f);
+            if(halo){
+                var c=Color.Lerp(Mint,Gold,pulse);
+                c.a=.72f*alpha;
+                halo.color=c;
+                halo.rectTransform.localScale=Vector3.one*(.92f+.22f*pulse);
+            }
+            if(tile){
+                float pop=1f+.16f*Mathf.Sin(Mathf.Clamp01(clock/.26f)*Mathf.PI)+.04f*pulse*(1f-u);
+                tile.localScale=Vector3.one*pop;
+            }
+            if(callout){
+                callout.localScale=Vector3.one*(.94f+.06f*fadeIn);
+                if(rim) rim.color=new Color(Gold.r,Gold.g,Gold.b,alpha);
+                if(bg) bg.color=new Color(Dark.r,Dark.g,Dark.b,.92f*alpha);
+                if(txt) txt.color=new Color(Mint.r,Mint.g,Mint.b,alpha);
+            }
+            yield return null;
+        }
+        if(tile) tile.localScale=Vector3.one;
+        if(halo) Destroy(halo.gameObject);
+        if(callout) Destroy(callout.gameObject);
     }
 
     IEnumerator PlacementBurst(RectTransform tile,int impactStyle)

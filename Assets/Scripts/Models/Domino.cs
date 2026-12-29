@@ -7,17 +7,19 @@ public class Domino
     public int right;
 
     public string ownerId;
+    public int skin = -1;
 
-    public Domino(int l, int r, string owner = null)
+    public Domino(int l, int r, string owner = null, int skin = -1)
     {
         left = l;
         right = r;
         ownerId = owner;
+        this.skin = skin;
     }
 
     public Domino Flipped()
     {
-        return new Domino(right, left);
+        return new Domino(right, left, ownerId, skin);
     }
 
     public override string ToString()
