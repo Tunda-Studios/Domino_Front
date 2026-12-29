@@ -247,7 +247,7 @@ public sealed partial class LocalDominoTable
             ActionButton("Buy Rubies",150,-289,BuyRubies);
 #endif
         else
-            ActionButton(home?"Home":"To table",150,-289,()=>{
+            ActionButton(home?"Back":"To table",150,-289,()=>{
                 confirm=confirmPlacement=previewTheme=-1;
                 showroom=placementShop=rubyShop=false;
                 notice=null;
@@ -343,7 +343,7 @@ public sealed partial class LocalDominoTable
         var noteLabel=Label(info,0,grid ? -224 : -205,840,grid ? 19 : 20,Mint);
         noteLabel.enableAutoSizing=true;
         noteLabel.fontSizeMin=13;
-        ActionButton(home ? "Home" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;placementShop=false;editing=-1;confirm=confirmPlacement=-1;notice=null;Resume();});
+        ActionButton(home ? "< Back" : "To table",0,grid ? -296 : -284,()=>{rubyShop=false;showroom=false;placementShop=false;editing=-1;confirm=confirmPlacement=-1;notice=null;Resume();});
     }
 #endif
 }

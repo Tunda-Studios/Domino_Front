@@ -109,6 +109,7 @@ public sealed partial class LocalDominoTable
                 inboxOpen = false;
                 home = false;
                 rooms = true;
+                lobbySection = -1;
                 Draw();
             });
             return;

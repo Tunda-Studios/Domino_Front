@@ -209,7 +209,7 @@ public sealed partial class LocalDominoTable
             Game=null;roomId=null;selected=null;roomHint=null;
             walletVersion++;walletReady=loading=false;sets=effects=null;
             expired=waiting=rooms=multiplayer=showroom=placementShop=rubyShop=false;
-            confirm=confirmPlacement=editing=previewTheme=-1;
+            confirm=confirmPlacement=editing=previewTheme=lobbySection=-1;
             coins=equipped=equippedPlacement=0;
             for(int i=0;i<4;i++)themes[i]=i;
             address=alias="";

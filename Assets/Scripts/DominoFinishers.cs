@@ -561,7 +561,7 @@ public sealed partial class LocalDominoTable
 #else
         const int backX=0;
 #endif
-        ActionButton(home?"Home":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"< Back":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 
     void ShowFx()
@@ -633,6 +633,6 @@ public sealed partial class LocalDominoTable
 #else
         const int backX=0;
 #endif
-        ActionButton(home?"Home":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
+        ActionButton(home?"< Back":"To table",backX,-289,()=>{showroom=placementShop=rubyShop=false; confirm=confirmPlacement=-1; nextMove=Time.unscaledTime+.7f; Draw();});
     }
 }
