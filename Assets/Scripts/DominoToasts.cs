@@ -52,7 +52,7 @@ public sealed partial class LocalDominoTable
         }
     }
 
-    void ShowToast(string message,bool turn)
+    void ShowToast(string message,bool turn,bool highlight=false)
     {
         ClearToast();
         var panel=(RectTransform)new GameObject("Toast",typeof(RectTransform)).transform;
@@ -63,9 +63,10 @@ public sealed partial class LocalDominoTable
         toast.interactable=false;
         var parent=counter;
         counter=panel;
-        Box("Toast rim",0,0,574,66,turn?Gold:Mint);
+        bool gold=turn || highlight;
+        Box("Toast rim",0,0,574,66,gold?Gold:Mint);
         Box("Toast fill",0,0,568,60,Dark);
-        var text=Label(message,0,0,540,27,turn?Gold:Paper,true);
+        var text=Label(message,0,0,540,27,gold?Gold:Paper,true);
         text.enableAutoSizing=true;
         text.fontSizeMin=18;
         counter=parent;

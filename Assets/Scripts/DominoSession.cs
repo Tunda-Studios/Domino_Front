@@ -7,6 +7,34 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
+[Serializable]
+public class NudgeView
+{
+    public int seq;
+    public string fromUserId, fromName, targetUserId, targetName, at;
+    public bool canNudge, alreadyNudged;
+    public int retryAfter;
+
+    public static NudgeView FromToken(JToken token)
+    {
+        if (token == null || token.Type != JTokenType.Object) return null;
+        return new NudgeView
+        {
+            seq = (int?)token["seq"] ?? 0,
+            fromUserId = (string)token["fromUserId"],
+            fromName = (string)token["fromName"],
+            targetUserId = (string)token["targetUserId"],
+            targetName = (string)token["targetName"],
+            at = token["at"]?.Type == JTokenType.Date
+                ? token["at"].ToObject<DateTime>().ToUniversalTime().ToString("o")
+                : (string)token["at"],
+            canNudge = (bool?)token["canNudge"] ?? false,
+            alreadyNudged = (bool?)token["alreadyNudged"] ?? false,
+            retryAfter = Math.Max(0, (int?)token["retryAfter"] ?? 0)
+        };
+    }
+}
+
 // The table is server-authoritative. Only one command may be in flight.
 // A socket revision is a hint to fetch state, never a second move.
 public sealed class DominoSession : IDisposable
@@ -85,11 +113,14 @@ public sealed class DominoSession : IDisposable
     readonly StringBuilder styleBuilder = new StringBuilder(128);
     public bool Recovering {get;private set;}
     float reconnectAt, pollAt;
-    int notified = -1;
+    int notified = -1, lastNudgeSeq;
     public int Revision { get; private set; } = -1;
     public string Id { get; private set; }
     public bool Busy { get; private set; }
     public bool Live { get; private set; }
+    public string LastNudgeError { get; private set; }
+    public int LastNudgeRetryAfter { get; private set; }
+    public NudgeView CurrentNudge { get; private set; }
 
     public static string Option(string flag)
     {
@@ -281,6 +312,7 @@ public sealed class DominoSession : IDisposable
                 Disconnect();
                 isPractice=false;
                 notified=Revision=-1;
+                lastNudgeSeq=0;
                 Id="";
                 PlayerPrefs.DeleteKey(key+".game");
                 PlayerPrefs.Save();
@@ -346,7 +378,12 @@ public sealed class DominoSession : IDisposable
                     string styles = styleBuilder.ToString();
                     bool styleChange=styles!=lastStyles;
                     lastStyles=styles;
-                    if (create || Revision!=revision || styleChange || (string)state["status"]=="expired" && !expired)
+                    var parsedNudge = NudgeView.FromToken(state["nudge"]);
+                    int nudgeSeq = parsedNudge?.seq ?? 0;
+                    bool nudgeChange = !create && nudgeSeq != lastNudgeSeq;
+                    lastNudgeSeq = nudgeSeq;
+                    CurrentNudge = parsedNudge;
+                    if (create || Revision!=revision || styleChange || nudgeChange || (string)state["status"]=="expired" && !expired)
                     {
                         expired=(string)state["status"]=="expired";
                         receive(state);
@@ -437,6 +474,7 @@ public sealed class DominoSession : IDisposable
                 Disconnect();
                 isPractice=false;
                 notified=Revision=-1;
+                lastNudgeSeq=0;
                 Id="";
                 PlayerPrefs.DeleteKey(key+".game");
                 PlayerPrefs.Save();
@@ -453,10 +491,58 @@ public sealed class DominoSession : IDisposable
         Disconnect();
         isPractice=false;
         notified=Revision=-1;
+        lastNudgeSeq=0;
         Id=room;
         PlayerPrefs.SetString(key+".game",Id);
         PlayerPrefs.Save();
         Request();
+    }
+
+    public async Task<bool> Nudge()
+    {
+        LastNudgeError = null;
+        LastNudgeRetryAfter = 0;
+        if (disposed || isPractice || string.IsNullOrEmpty(Id)) return false;
+        try
+        {
+            using (var response = await http.PostAsync(endpoint + "/api/games/" + Id + "/nudge", null))
+            {
+                if (disposed) return false;
+                string text = await response.Content.ReadAsStringAsync();
+                JObject data = null;
+                try { if (!string.IsNullOrEmpty(text)) data = JObject.Parse(text); } catch (Exception) { }
+                if (response.IsSuccessStatusCode)
+                {
+                    if (data != null && (string)data["_id"] == Id)
+                    {
+                        if (data["__v"] != null) Revision = (int)data["__v"];
+                        CurrentNudge = NudgeView.FromToken(data["nudge"]);
+                        lastNudgeSeq = CurrentNudge?.seq ?? lastNudgeSeq;
+                        receive(data);
+                    }
+                    return true;
+                }
+                if ((int)response.StatusCode == 429)
+                {
+                    LastNudgeRetryAfter = Math.Max(0, (int?)data?["retryAfter"] ?? 0);
+                    LastNudgeError = (string)data?["error"] ??
+                        (LastNudgeRetryAfter > 0 ? "Wait " + LastNudgeRetryAfter + "s before nudging again." : "Nudge cooldown active.");
+                    return false;
+                }
+                LastNudgeError = (string)data?["error"] ?? "Could not nudge right now.";
+                return false;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            LastNudgeError = "Cannot reach the game server.";
+            return false;
+        }
+        catch (TaskCanceledException)
+        {
+            LastNudgeError = "Cannot reach the game server.";
+            return false;
+        }
     }
 
     public async Task<JArray> Inbox()

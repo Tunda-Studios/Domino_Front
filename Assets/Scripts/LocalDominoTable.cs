@@ -95,6 +95,13 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     string recent = "";
     int knockedSeat = -1;
     float knockedUntil;
+    bool inProgress, nudging;
+    NudgeView currentNudge;
+    double nudgeCooldownEnd;
+    int lastNudgeCountdown = -1, lastNudgeSeq;
+    string lastNudgeGameId;
+    TextMeshProUGUI nudgeLabel;
+    Image nudgeBg;
 
     const string ThemeKey = "Cutthroat.SeatThemes.v1";
     readonly int[] themes = {0,1,2,3};
@@ -677,6 +684,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         multiplayer=!(bool)state["practice"];
         waiting=(string)state["status"]=="waiting";
         expired=(string)state["status"]=="expired";
+        inProgress=(string)state["status"]=="in_progress";
         quickRoom=(bool?)state["quick"]??false;
         if (state["matchRule"]!=null)
         {
@@ -745,8 +753,36 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             waitingPrevSeated=0;
         }
         error=null;
+        string myUserId = (players != null && local >= 0 && local < players.Count) ? (string)players[local]["userId"] : null;
+        NudgeView incomingNudge = multiplayer ? NudgeView.FromToken(state["nudge"]) : null;
+        if (roomId != lastNudgeGameId)
+        {
+            lastNudgeGameId = roomId;
+            lastNudgeSeq = incomingNudge?.seq ?? 0;
+        }
+        else if (incomingNudge != null && incomingNudge.seq > lastNudgeSeq)
+        {
+            lastNudgeSeq = incomingNudge.seq;
+            string fromName = string.IsNullOrWhiteSpace(incomingNudge.fromName) ? "Someone" : incomingNudge.fromName;
+            string targetName = string.IsNullOrWhiteSpace(incomingNudge.targetName) ? "a player" : incomingNudge.targetName;
+            if (!string.IsNullOrEmpty(myUserId) && incomingNudge.targetUserId == myUserId)
+            {
+                ShowToast("Nudge from " + fromName + " — your turn!", false, true);
+                PlaySfx(DominoSfxKind.Pass);
+            }
+            else if (!string.IsNullOrEmpty(myUserId) && incomingNudge.fromUserId != myUserId)
+                ShowToast(fromName + " nudged " + targetName, false);
+            else
+                ShowToast("Nudged " + targetName + "!", false);
+        }
+        currentNudge = (multiplayer && inProgress) ? incomingNudge : null;
+        if (currentNudge != null && currentNudge.alreadyNudged) nudging = false;
+        nudgeCooldownEnd = (currentNudge != null && !currentNudge.canNudge && !currentNudge.alreadyNudged && currentNudge.retryAfter > 0)
+            ? Time.realtimeSinceStartupAsDouble + currentNudge.retryAfter
+            : 0;
+        lastNudgeCountdown = -1;
         if(!sameTurn && multiplayer)CheckMoves(state,changed || Session.Revision<0);
-        if(waiting || expired){Game=null;knockedSeat=-1;Draw();return;}
+        if(waiting || expired){Game=null;knockedSeat=-1;currentNudge=null;nudgeCooldownEnd=0;nudging=false;Draw();return;}
         deadline=state["turnDeadline"]==null?"":state["turnDeadline"].ToObject<System.DateTime>().ToLocalTime().ToString("MMM d HH:mm");
         if(sameTurn && Game!=null) { Draw();return; }
         Game = new CutthroatMatch(state);
@@ -797,6 +833,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         selected=null;
         recent="";
         knockedSeat=-1;
+        inProgress=nudging=false;
+        currentNudge=null;nudgeCooldownEnd=0;lastNudgeCountdown=-1;lastNudgeGameId=null;lastNudgeSeq=0;
         home=rooms=multiplayer=waiting=expired=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
@@ -978,6 +1016,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         {
             Session.Tick();
             UpdateBlitz();
+            UpdateNudgeCountdown();
             if (Session.Live!=wasLive) { wasLive=Session.Live; Draw(); }
             if (Session.Busy || Game==null) return;
         }
@@ -987,6 +1026,61 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (Session!=null) { Session.Request("bot"); return; }
             var t = Game.Pick();
             Play(t, Game.Fits(t,true));
+        }
+    }
+
+    void UpdateNudgeCountdown()
+    {
+        if (!nudgeLabel || currentNudge == null || nudging || currentNudge.alreadyNudged || currentNudge.canNudge || nudgeCooldownEnd <= 0)
+            return;
+        int remaining = Mathf.Max(0, Mathf.CeilToInt((float)(nudgeCooldownEnd - Time.realtimeSinceStartupAsDouble)));
+        if (remaining == lastNudgeCountdown) return;
+        lastNudgeCountdown = remaining;
+        if (remaining > 0)
+            nudgeLabel.text = "Nudge (" + remaining + "s)";
+        else
+        {
+            currentNudge.canNudge = true;
+            currentNudge.retryAfter = 0;
+            nudgeCooldownEnd = 0;
+            if (!finishing && !dealing && !dragFace) Draw();
+        }
+    }
+
+    async void SendNudge()
+    {
+        if (nudging || Session == null || !multiplayer || !inProgress || Game == null || Game.Finished || Game.Turn == 0 || waiting || expired)
+            return;
+        nudging = true;
+        if (nudgeLabel) nudgeLabel.text = "Nudging...";
+        if (nudgeBg) nudgeBg.color = new Color32(28, 66, 71, 255);
+        bool ok = false;
+        try
+        {
+            ok = await Session.Nudge();
+        }
+        finally
+        {
+            nudging = false;
+        }
+        if (!this) return;
+        if (!ok)
+        {
+            if (Session != null && Session.LastNudgeRetryAfter > 0)
+            {
+                if (currentNudge == null) currentNudge = new NudgeView();
+                currentNudge.canNudge = false;
+                currentNudge.retryAfter = Session.LastNudgeRetryAfter;
+                nudgeCooldownEnd = Time.realtimeSinceStartupAsDouble + Session.LastNudgeRetryAfter;
+                lastNudgeCountdown = -1;
+            }
+            string msg = Session?.LastNudgeError;
+            if (!string.IsNullOrEmpty(msg)) ShowToast(msg, false);
+            if (!finishing && !dealing && !dragFace) Draw();
+        }
+        else if (nudgeLabel && nudgeLabel.text == "Nudging..." && !finishing && !dealing && !dragFace)
+        {
+            Draw();
         }
     }
 
@@ -1104,6 +1198,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         chainFaces.Clear();
         destinations.Clear();
         counter=null;
+        nudgeLabel=null;
+        nudgeBg=null;
         lastSize = canvas.rect.size;
         if (lastSize.x<=0 || lastSize.y<=0) return;
         if (root) { root.gameObject.SetActive(false); Destroy(root.gameObject); }
@@ -1417,8 +1513,39 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         else
         {
             string hint = Game.Turn == 0 ? (hints?"Your turn  /  Tap or drag a highlighted tile":"Your turn  /  Tap or drag a tile") : Names[Game.Turn]+(multiplayer ? " to play" : " is thinking...");
-            Label(hint,0,bar+9,w-40,30,Paper,true);
-            Label(recent,0,bar-24,w-40,22,Mint);
+            bool showNudge = Session != null && multiplayer && inProgress && !Game.Finished && Game.Turn != 0;
+            if (showNudge)
+            {
+                int nudgeRemaining = (!nudging && currentNudge != null && !currentNudge.canNudge && !currentNudge.alreadyNudged && nudgeCooldownEnd > 0)
+                    ? Mathf.Max(0, Mathf.CeilToInt((float)(nudgeCooldownEnd - Time.realtimeSinceStartupAsDouble)))
+                    : 0;
+                bool cooldownExpired = currentNudge != null && !currentNudge.canNudge && !currentNudge.alreadyNudged && nudgeCooldownEnd > 0 && nudgeRemaining <= 0;
+                bool nudgeClickable = !nudging && (currentNudge == null || currentNudge.canNudge || cooldownExpired);
+                string nudgeText = nudging ? "Nudging..."
+                    : currentNudge != null && currentNudge.alreadyNudged ? "Nudged"
+                    : !nudgeClickable && nudgeRemaining > 0 ? "Nudge (" + nudgeRemaining + "s)"
+                    : "Nudge";
+                float hintX = -110;
+                float hintW = Mathf.Min(480, w - 320);
+                var hintLbl = Label(hint, hintX, bar + 9, hintW, 28, Paper, true);
+                hintLbl.enableAutoSizing = true;
+                hintLbl.fontSizeMin = 16;
+                var recentLbl = Label(recent, hintX, bar - 24, hintW, 21, Mint);
+                recentLbl.enableAutoSizing = true;
+                recentLbl.fontSizeMin = 13;
+                float nudgeX = Mathf.Min(260, w / 2 - 118);
+                nudgeBg = Box("Nudge", nudgeX, bar, 196, 54, nudgeClickable ? Gold : new Color32(28, 66, 71, 255));
+                if (nudgeClickable) Click(nudgeBg, SendNudge);
+                nudgeLabel = Label(nudgeText, nudgeX, bar, 184, 24, nudgeClickable ? Dark : Mint, true);
+                nudgeLabel.enableAutoSizing = true;
+                nudgeLabel.fontSizeMin = 14;
+                lastNudgeCountdown = nudgeRemaining;
+            }
+            else
+            {
+                Label(hint,0,bar+9,w-40,30,Paper,true);
+                Label(recent,0,bar-24,w-40,22,Mint);
+            }
         }
         MaybeShowModeTip();
     }
