@@ -9,7 +9,7 @@ public sealed partial class LocalDominoTable
     static readonly string[] PlacementNames = {"Classic","Gold Spark","Voltage Arc","Meteor Pop"};
     static readonly string[] PlacementSubtitles = {"Clean wood clack","Golden burst","Electric crackle","Fiery flare"};
     // Player data selects an approved phrase by ID. Never render network text as a shout.
-    static readonly string[] WordNames={"Dominos","Bomboclat!","Rasssss!"};
+    static readonly string[] WordNames={"Dominos","Bumbaclot!","Rasssss!"};
     readonly int[] seatWords=new int[4];
     bool[] ownedWords={true,false,false};
     Newtonsoft.Json.Linq.JArray words;
