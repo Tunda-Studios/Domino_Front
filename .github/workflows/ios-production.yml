@@ -105,6 +105,12 @@ jobs:
           restore-keys: |
             Unity-Library-iOS-v3-
 
+      - name: Clean stale Unity PID and lock files from cached Library
+        run: |
+          if [ -d Library ]; then
+            find Library -type f \( -name '*.pid' -o -name 'UnityLockfile' -o -name '*.lock' \) -delete
+          fi
+
       - name: Add 8 GB swap space for Unity Linux build
         run: |
           sudo fallocate -l 8G /unity_swapfile
