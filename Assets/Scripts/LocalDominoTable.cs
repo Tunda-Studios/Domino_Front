@@ -69,8 +69,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     RectTransform canvas, root, feltRect, keyboardTarget;
     DominoArt art;
     Domino selected;
-    float nextMove, w, h, keyboardOffsetY;
-    Vector2 lastSize;
+    float nextMove, w, h;
+    Vector2 lastSize, keyboardOffset;
     Rect lastSafeArea, lastScreenSafeArea;
     TMP_FontAsset uiFont;
     readonly Vector3[] fieldCorners = new Vector3[4];
@@ -902,10 +902,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         return lastSelectedField && lastSelectedField.isFocused ? lastSelectedField : null;
     }
 
-    void ApplyKeyboardOffset(RectTransform container, float offset)
+    void ApplyKeyboardOffset(RectTransform container, Vector2 offset)
     {
         if (!container) return;
-        container.anchoredPosition = new Vector2(lastSafeArea.center.x, lastSafeArea.center.y + offset);
+        container.anchoredPosition = lastSafeArea.center + offset;
         if (container == root && feltRect && root.localScale.x > 0f)
             feltRect.anchoredPosition = -root.anchoredPosition / root.localScale.x;
     }
@@ -915,56 +915,114 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (!canvas || !root) return;
         bool keyboardOpen = TouchScreenKeyboard.visible ||
             (field && field.touchScreenKeyboard != null && field.touchScreenKeyboard.active);
-        float targetOffset = 0f;
+        Vector2 targetOffset = Vector2.zero;
         if (field && keyboardOpen)
         {
             RectTransform activeContainer = (chatPanel && field.transform.IsChildOf(chatPanel)) ? chatPanel : root;
             if (keyboardTarget && keyboardTarget != activeContainer)
             {
-                ApplyKeyboardOffset(keyboardTarget, 0f);
-                keyboardOffsetY = 0f;
+                ApplyKeyboardOffset(keyboardTarget, Vector2.zero);
+                keyboardOffset = Vector2.zero;
             }
             keyboardTarget = activeContainer;
 
-            float keyboardHeight = TouchScreenKeyboard.area.height;
-            if (keyboardHeight <= 0f)
-                keyboardHeight = Screen.height * (Screen.width > Screen.height ? 0.50f : 0.36f);
+            var kbArea = TouchScreenKeyboard.area;
+            bool isFloating = kbArea.width > 0f && kbArea.height > 0f && kbArea.width < Screen.width * 0.85f;
 
             var pixels = rootCanvas ? rootCanvas.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
             var full = new Rect(-canvas.rect.size * .5f, canvas.rect.size);
-            float keyboardTopY = pixels.height > 0f
-                ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, pixels.yMin + keyboardHeight))
-                : full.yMin;
 
             var fieldRect = (field == lastSelectedField && lastSelectedRect) ? lastSelectedRect : field.GetComponent<RectTransform>();
             fieldRect.GetWorldCorners(fieldCorners);
+            float leftX = float.PositiveInfinity, rightX = float.NegativeInfinity;
             float bottomY = float.PositiveInfinity, topY = float.NegativeInfinity;
             for (int i = 0; i < 4; i++)
             {
-                float y = canvas.InverseTransformPoint(fieldCorners[i]).y;
-                if (y < bottomY) bottomY = y;
-                if (y > topY) topY = y;
+                Vector3 pt = canvas.InverseTransformPoint(fieldCorners[i]);
+                if (pt.x < leftX) leftX = pt.x;
+                if (pt.x > rightX) rightX = pt.x;
+                if (pt.y < bottomY) bottomY = pt.y;
+                if (pt.y > topY) topY = pt.y;
             }
 
-            float appliedOffset = keyboardTarget.anchoredPosition.y - lastSafeArea.center.y;
-            float unshiftedBottomY = bottomY - appliedOffset;
-            float unshiftedTopY = topY - appliedOffset;
-            float needed = (keyboardTopY + 28f) - unshiftedBottomY;
+            Vector2 appliedOffset = keyboardTarget.anchoredPosition - lastSafeArea.center;
+            float unshiftedLeftX = leftX - appliedOffset.x;
+            float unshiftedRightX = rightX - appliedOffset.x;
+            float unshiftedBottomY = bottomY - appliedOffset.y;
+            float unshiftedTopY = topY - appliedOffset.y;
             float maxLift = Mathf.Max(0f, (lastSafeArea.yMax - 20f) - unshiftedTopY);
-            targetOffset = Mathf.Clamp(needed, 0f, maxLift);
+
+            if (isFloating)
+            {
+                float kbMinX = pixels.width > 0f
+                    ? Mathf.Lerp(full.xMin, full.xMax, Mathf.InverseLerp(pixels.xMin, pixels.xMax, kbArea.xMin))
+                    : full.xMin;
+                float kbMaxX = pixels.width > 0f
+                    ? Mathf.Lerp(full.xMin, full.xMax, Mathf.InverseLerp(pixels.xMin, pixels.xMax, kbArea.xMax))
+                    : full.xMax;
+                float kbMinY = pixels.height > 0f
+                    ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, kbArea.yMin))
+                    : full.yMin;
+                float kbMaxY = pixels.height > 0f
+                    ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, kbArea.yMax))
+                    : full.yMax;
+
+                bool overlapsX = unshiftedRightX > (kbMinX - 20f) && unshiftedLeftX < (kbMaxX + 20f);
+                bool overlapsY = unshiftedTopY > (kbMinY - 24f) && unshiftedBottomY < (kbMaxY + 24f);
+                if (overlapsX && overlapsY)
+                {
+                    float offsetX;
+                    if ((kbMinX + kbMaxX) * 0.5f <= 0f)
+                    {
+                        float neededX = (kbMaxX + 24f) - unshiftedLeftX;
+                        float maxRight = Mathf.Max(0f, (lastSafeArea.xMax - 20f) - unshiftedRightX);
+                        offsetX = Mathf.Clamp(neededX, 0f, maxRight);
+                    }
+                    else
+                    {
+                        float neededX = (kbMinX - 24f) - unshiftedRightX;
+                        float minLeft = Mathf.Min(0f, (lastSafeArea.xMin + 20f) - unshiftedLeftX);
+                        offsetX = Mathf.Clamp(neededX, minLeft, 0f);
+                    }
+
+                    float shiftedLeftX = unshiftedLeftX + offsetX;
+                    float shiftedRightX = unshiftedRightX + offsetX;
+                    bool stillOverlapsX = shiftedRightX > (kbMinX - 20f) && shiftedLeftX < (kbMaxX + 20f);
+                    float offsetY = 0f;
+                    if (stillOverlapsX)
+                    {
+                        float neededY = (kbMaxY + 24f) - unshiftedBottomY;
+                        offsetY = Mathf.Clamp(neededY, 0f, maxLift);
+                    }
+                    targetOffset = new Vector2(offsetX, offsetY);
+                }
+            }
+            else
+            {
+                float keyboardHeight = kbArea.height;
+                if (keyboardHeight <= 0f)
+                    keyboardHeight = Screen.height * (Screen.width > Screen.height ? 0.50f : 0.36f);
+
+                float keyboardTopY = pixels.height > 0f
+                    ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, pixels.yMin + keyboardHeight))
+                    : full.yMin;
+
+                float needed = (keyboardTopY + 28f) - unshiftedBottomY;
+                targetOffset = new Vector2(0f, Mathf.Clamp(needed, 0f, maxLift));
+            }
         }
 
         if (!keyboardTarget)
         {
-            keyboardOffsetY = 0f;
+            keyboardOffset = Vector2.zero;
             return;
         }
 
         float speed = Mathf.Max(800f, canvas.rect.height * 3.5f);
-        keyboardOffsetY = Mathf.MoveTowards(keyboardOffsetY, targetOffset, speed * Time.unscaledDeltaTime);
-        if (Mathf.Abs(keyboardOffsetY - targetOffset) < 0.5f) keyboardOffsetY = targetOffset;
-        ApplyKeyboardOffset(keyboardTarget, keyboardOffsetY);
-        if (keyboardOffsetY <= 0f && (!field || !keyboardOpen))
+        keyboardOffset = Vector2.MoveTowards(keyboardOffset, targetOffset, speed * Time.unscaledDeltaTime);
+        if (Vector2.Distance(keyboardOffset, targetOffset) < 0.5f) keyboardOffset = targetOffset;
+        ApplyKeyboardOffset(keyboardTarget, keyboardOffset);
+        if (keyboardOffset == Vector2.zero && (!field || !keyboardOpen))
             keyboardTarget = null;
     }
 
@@ -1216,13 +1274,13 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         root.sizeDelta = new Vector2(w,h);
         if (keyboardTarget != chatPanel)
         {
-            keyboardOffsetY = 0f;
+            keyboardOffset = Vector2.zero;
             keyboardTarget = null;
         }
         if (chatPanel)
         {
             chatPanel.localScale=root.localScale;
-            chatPanel.anchoredPosition=new Vector2(lastSafeArea.center.x,lastSafeArea.center.y+(keyboardTarget==chatPanel?keyboardOffsetY:0f));
+            chatPanel.anchoredPosition=lastSafeArea.center+(keyboardTarget==chatPanel?keyboardOffset:Vector2.zero);
         }
         if (toast) toast.transform.SetAsLastSibling();
         // Only the background extends under cutouts and system gestures.

@@ -190,6 +190,7 @@ public sealed partial class LocalDominoTable
         resetTime=0;
         accountMessage=error=null;
         Session=new DominoSession(gameEndpoint,ApplyServer,message=>{error=message;Draw();});
+        Session.Prewarm();
         accountScreen=true;
         Draw();
     }

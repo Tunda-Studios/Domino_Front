@@ -176,6 +176,22 @@ public sealed class DominoSession : IDisposable
         http.DefaultRequestHeaders.Add("X-User-Id",user);
     }
 
+    public void Prewarm()
+    {
+        if (disposed) return;
+        _ = PrewarmAsync();
+    }
+
+    async Task PrewarmAsync()
+    {
+        try
+        {
+            if (disposed) return;
+            using (var _ = await http.GetAsync(endpoint + "/health")) { }
+        }
+        catch (Exception) { }
+    }
+
     public async Task SignIn(bool register,string email,string password,string displayName)
     {
         if (!Secure && !new Uri(endpoint).IsLoopback) throw new InvalidOperationException("Sign-in requires HTTPS.");
