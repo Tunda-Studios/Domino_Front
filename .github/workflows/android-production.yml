@@ -144,10 +144,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library-Android-v2-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            Library-Android-
-            Library-
+            Library-Android-v2-
+
+      - name: Add 8 GB swap space for Unity Linux build
+        run: |
+          sudo fallocate -l 8G /unity_swapfile
+          sudo chmod 600 /unity_swapfile
+          sudo mkswap /unity_swapfile
+          sudo swapon /unity_swapfile
+          free -h
 
       - name: Build signed Android App Bundle (.aab)
         uses: game-ci/unity-builder@v4
