@@ -193,13 +193,14 @@ public sealed partial class LocalDominoTable
             foreach(var id in shared)if((string)id==roomId)inGroup=true;
         if(room!=null)FriendButton("Join",19,y,140,()=>{
             if(Session.Busy)return;
+            if(Session.Queued){Notify("Stop Queue before joining another table.");return;}
             friendsOpen=home=false;
             Session.Request("join",room:room);
             Draw();
         },true);
         if(invite)FriendButton("Decline",200,y,178,()=>FetchFriends("decline",code,room));
         else if(inGroup)Label("In group",198,y,163,22,Mint,true);
-        else if(waiting && seated<capacity){
+        else if(waiting && !quickRoom && seated<capacity){
             if((string)row["sentRoom"]==roomId)Label("Invited",200,y,160,22,Mint,true);
             else FriendButton("Invite",195,y,169,()=>FetchFriends("invite",code,roomId),true);
         }

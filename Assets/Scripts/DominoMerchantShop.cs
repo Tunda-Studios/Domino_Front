@@ -23,20 +23,23 @@ public sealed partial class LocalDominoTable
         float height=narrow ? 426 : 720;
         Box("Portrait frame",x,y,width+16,height+16,Oak);
         Box("Brass trim",x,y,width+7,height+7,Gold);
-        if (!merchantPortrait) merchantPortrait=Resources.Load<Texture2D>("DominoMerchant");
-        var portrait=Node("Nia",x,y,width,height).gameObject.AddComponent<RawImage>();
-        portrait.texture=merchantPortrait;
-        portrait.raycastTarget=false;
-        if (narrow) portrait.uvRect=new Rect(0,.49f,1,.318f);
-        float sign=y-height/2+57;
-        Box("Shop sign",x,sign,418,96,Brass);
-        Box("Inlay",x,sign,410,88,Oak);
-        Label("Nia's Domino Shop",x,sign+15,400,34,Paper,true);
-        var sub=Label("T I L E S  /  P L A C E M E N T S  /  F I N I S H E R S  /  C L O T H E S",x,sign-21,395,14,Gold,true);
-        sub.enableAutoSizing=true;
-        sub.fontSizeMin=9;
+        if(clothesShop) ClothesPortrait(x,y,height,narrow);
+        else {
+            if (!merchantPortrait) merchantPortrait=Resources.Load<Texture2D>("DominoMerchant");
+            var portrait=Node("Nia",x,y,width,height).gameObject.AddComponent<RawImage>();
+            portrait.texture=merchantPortrait;
+            portrait.raycastTarget=false;
+            if (narrow) portrait.uvRect=new Rect(0,.49f,1,.318f);
+            float sign=y-height/2+57;
+            Box("Shop sign",x,sign,418,96,Brass);
+            Box("Inlay",x,sign,410,88,Oak);
+            Label("Nia's Domino Shop",x,sign+15,400,34,Paper,true);
+            var sub=Label("TILES / PLACEMENTS / FINISHERS / CLOTHES",x,sign-21,395,14,Gold,true);
+            sub.enableAutoSizing=true;
+            sub.fontSizeMin=9;
 
-        RewardOffer(x,sign+94);
+            RewardOffer(x,sign+94);
+        }
 
         counter=Node("Merchant counter",narrow ? 0 : 246,narrow ? -227 : 0,0,0);
         Box("Carved counter",0,-5,926,741,Oak);
@@ -44,7 +47,7 @@ public sealed partial class LocalDominoTable
         Box("Display",0,0,906,722,Dark);
         Box("Shelf edge",0,238,840,3,Brass);
 
-        if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true);
+        if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true).enableAutoSizing=true;
         else
         {
 #if DOMINO_RUBIES
@@ -133,9 +136,22 @@ public sealed partial class LocalDominoTable
             InitClothesDraft();
             checkout=false;
             outfitNote=null;
-            clothesScrollPos=1f;
+            clothesSlot=LookSize>PlayerSlot?PlayerSlot:6;
         }
         Draw();
+    }
+
+    readonly System.Collections.Generic.Dictionary<string,float> shelfOffsets=new System.Collections.Generic.Dictionary<string,float>();
+    RectTransform activeShelf;
+
+    void RememberShopScroll()
+    {
+        // Draw replaces the entire canvas, sometimes more than once during a preview.
+        if(editing<0 && !placementShop && !showroom && !clothesShop && !rubyShop)
+            shelfOffsets.Clear();
+        else if(activeShelf)
+            shelfOffsets[activeShelf.name]=activeShelf.anchoredPosition.y;
+        activeShelf=null;
     }
 
     RectTransform ShopScroll(string name,float topY,float bottomY,float width,float contentHeight,float centerX=0f)
@@ -152,8 +168,10 @@ public sealed partial class LocalDominoTable
         content.anchorMin=new Vector2(.5f,1f);
         content.anchorMax=new Vector2(.5f,1f);
         content.pivot=new Vector2(.5f,1f);
-        content.anchoredPosition=Vector2.zero;
         content.sizeDelta=new Vector2(width,Mathf.Max(viewportHeight,contentHeight));
+        activeShelf=content;
+        shelfOffsets.TryGetValue(content.name,out float offset);
+        content.anchoredPosition=new Vector2(0,Mathf.Clamp(offset,0f,content.sizeDelta.y-viewportHeight));
 
         var scroll=viewport.gameObject.AddComponent<ScrollRect>();
         scroll.horizontal=false;
@@ -164,7 +182,6 @@ public sealed partial class LocalDominoTable
         scroll.scrollSensitivity=35f;
         scroll.viewport=viewport;
         scroll.content=content;
-        scroll.verticalNormalizedPosition=1f;
         return content;
     }
 
@@ -234,7 +251,7 @@ public sealed partial class LocalDominoTable
             var face=Box("Tile",-221,14,62,124,Color.white,art.Face(id>=SuperSlamId ? 6 : 4,id>=SuperSlamId ? 6 : 4,themes[0]));
             if (id>=SuperSlamId) face.rectTransform.localRotation=Quaternion.Euler(0,0,id==SuperSlamId ? -18 : 14);
         }
-        Label(item,-221,-103,350,30,Paper,true);
+        Label(item,-221,-103,350,30,Paper,true).enableAutoSizing=true;
         Label(theme ? "Domino tile set" : isPlacement ? "Card placement (every play)" : "Winning slam finisher",-221,-141,340,21,Mint);
         Box("Receipt",183,-26,413,306,Paper);
         Label("Your balance",183,86,390,23,Oak,true);

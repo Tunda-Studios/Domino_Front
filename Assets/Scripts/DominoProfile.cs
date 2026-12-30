@@ -300,6 +300,7 @@ public sealed partial class LocalDominoTable
         if(Session.SignedIn)
             HomeButton("Delete account",-252,-336,232,Plum,Paper,()=>{
                 if(loading || submitting || savingLook)return;
+                if(Session.Queued){Notify("Stop Queue before deleting your account.");return;}
                 deleteOpen=true;deleteError=null;Draw();
             });
         else

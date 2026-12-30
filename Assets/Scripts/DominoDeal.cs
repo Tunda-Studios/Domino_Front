@@ -98,6 +98,7 @@ public sealed partial class LocalDominoTable
                 var nameLbl=Label(playerName,targetX[i],plateY,plateW-12,20,i==0?Gold:Paper,true);
                 nameLbl.enableAutoSizing=true;
                 nameLbl.fontSizeMin=12;
+            nameLbl.overflowMode=TextOverflowModes.Ellipsis;
                 chars[i]=Character(WalkOnLook(i),startX[i],charY,charHeight);
             }
             float skipX=w*.5f-98f, skipY=-h*.5f+56f;
@@ -107,16 +108,17 @@ public sealed partial class LocalDominoTable
             Label("Skip >>",skipX,skipY,140,21,Gold,true);
             counter=prevCounter;
 
+            const float walkSeconds=2.5f, cheerSeconds=2.5f;
             float walkStart=Time.unscaledTime;
             while(stage && root==stage && dealing && !skipWalk){
                 float elapsed=Time.unscaledTime-walkStart;
-                if(elapsed>=2.4f)break;
+                if(elapsed>=walkSeconds+cheerSeconds)break;
                 crowd.Sample(elapsed);
                 for(int i=0;i<seats;i++){
                     var c=chars[i];
                     if(!c)continue;
-                    if(elapsed<1.15f){
-                        float u=Mathf.Clamp01(elapsed/1.15f);
+                    if(elapsed<walkSeconds){
+                        float u=Mathf.Clamp01(elapsed/walkSeconds);
                         float inv=1f-u;
                         float eased=1f-inv*inv*inv;
                         c.rectTransform.anchoredPosition=new Vector2(Mathf.Lerp(startX[i],targetX[i],eased),charY);
@@ -124,7 +126,7 @@ public sealed partial class LocalDominoTable
                     }else{
                         c.rectTransform.anchoredPosition=new Vector2(targetX[i],charY);
                         c.Walk(0f);
-                        c.Cheer(Mathf.Sin((elapsed-1.15f)*6f)*.5f+.5f);
+                        c.Cheer(Mathf.Sin((elapsed-walkSeconds)*6f)*.5f+.5f);
                     }
                 }
                 yield return null;
@@ -269,14 +271,18 @@ public sealed partial class LocalDominoTable
 
         // Horizontal lineup of all seated players
         float availW=w-44f;
-        float gap=14f;
+        float gap=22f;
         float cardW=Mathf.Min(215f,(availW-gap*(seats-1))/seats);
         float cardH=Mathf.Min(430f,h-244f);
         float stepX=cardW+gap;
         float cardY=-28f;
 
         var cardNodes=new RectTransform[seats];
-        var cardBaseY=new float[seats];
+        int maxHand=0;
+        for(int i=0;i<seats;i++)
+            maxHand=Mathf.Max(maxHand,match.Hands[i]?.Count??0,match.Count(i));
+        int rows=maxHand<=4 ? 1 : maxHand<=14 ? 2 : 3;
+        int cols=Mathf.Max(1,Mathf.CeilToInt((float)maxHand/rows));
         var cardRims=new Image[seats];
         var cardGlows=new Image[seats];
         var cardBodies=new Image[seats];
@@ -290,7 +296,6 @@ public sealed partial class LocalDominoTable
 
         for(int i=0;i<seats;i++){
             float cx=(i-(seats-1)*.5f)*stepX;
-            cardBaseY[i]=cardY;
             var card=Node("BlockCard "+i,cx,cardY-36f,cardW,cardH);
             cardNodes[i]=card;
             counter=card;
@@ -326,14 +331,13 @@ public sealed partial class LocalDominoTable
             var nameLbl=Label(playerName,0,nameY,cardW-24f,19,i==0?Gold:Paper,true);
             nameLbl.enableAutoSizing=true;
             nameLbl.fontSizeMin=12;
+            nameLbl.overflowMode=TextOverflowModes.Ellipsis;
 
             // Remaining dominoes (start face-down)
             var hand=match.Hands[i];
             int tileCount=hand!=null && hand.Count>0 ? hand.Count : match.Count(i);
             seatTiles[i]=new List<Image>(tileCount);
             seatTileFlipped[i]=new bool[tileCount];
-            int cols=tileCount<=4 ? Mathf.Max(1,tileCount) : Mathf.CeilToInt(tileCount*.5f);
-            int rows=tileCount<=4 ? 1 : 2;
             float tileTop=nameY-24f;
             float pipY=-cardH*.5f+28f;
             float tileBottom=pipY+24f;
@@ -341,12 +345,12 @@ public sealed partial class LocalDominoTable
             float tileCenterY=(tileTop+tileBottom)*.5f;
             float maxTw=(cardW-22f-(cols-1)*5f)/cols;
             float maxTh=(tileAreaH-(rows-1)*6f)/rows;
-            float tw=Mathf.Clamp(Mathf.Min(maxTw,maxTh*.5f),16f,38f);
+            float tw=Mathf.Min(maxTw,maxTh*.5f,38f);
             float th=tw*2f;
             for(int j=0;j<tileCount;j++){
                 int r=j/cols;
                 int c=j%cols;
-                int inRow=r==rows-1 ? tileCount-r*cols : cols;
+                int inRow=Mathf.Min(cols,tileCount-r*cols);
                 float tx=(c-(inRow-1)*.5f)*(tw+5f);
                 float ty=tileCenterY+((rows-1)*.5f-r)*(th+6f);
                 var img=Box("RevealTile "+i+"_"+j,tx,ty,tw,th,Color.white,art.Back(match.IsTeams ? 0 : themes[i]));
@@ -389,10 +393,8 @@ public sealed partial class LocalDominoTable
                     float cardStart=.50f+i*.07f;
                     float cu=Mathf.Clamp01((elapsed-cardStart)/.28f);
                     float cEase=1f-(1f-cu)*(1f-cu)*(1f-cu);
-                    bool isWinnerCard=announcedWinner && match.Winner==i;
-                    cardNodes[i].localScale=Vector3.one*(cEase*(isWinnerCard ? 1.04f : 1f));
-                    float lift=isWinnerCard ? 10f : 0f;
-                    cardNodes[i].anchoredPosition=new Vector2(cardNodes[i].anchoredPosition.x,Mathf.Lerp(cardBaseY[i]-36f,cardBaseY[i]+lift,cEase));
+                    cardNodes[i].localScale=Vector3.one*cEase;
+                    cardNodes[i].anchoredPosition=new Vector2(cardNodes[i].anchoredPosition.x,Mathf.Lerp(cardY-36f,cardY,cEase));
 
                     float flipStart=.88f+i*.22f;
                     float flipDur=.32f;
@@ -436,8 +438,6 @@ public sealed partial class LocalDominoTable
                         pipBadges[ws].color=Gold;
                         pipLabels[ws].color=Dark;
                         winBadges[ws].gameObject.SetActive(true);
-                        cardNodes[ws].localScale=Vector3.one*1.04f;
-                        cardNodes[ws].anchoredPosition=new Vector2(cardNodes[ws].anchoredPosition.x,cardBaseY[ws]+10f);
                         bannerRim.color=Gold;
                         bannerTitle.color=Gold;
                         string winName=ws<Names.Length && !string.IsNullOrWhiteSpace(Names[ws]) ? Names[ws] : "Player "+(ws+1);

@@ -137,6 +137,7 @@ public sealed partial class LocalDominoTable
     async void SwitchPlayer()
     {
         if(Session==null || submitting || Session.Busy || loading || CheckoutBusy)return;
+        if(Session.Queued && !Session.Expired){Draw();Notify("Stop Queue before signing out.");return;}
         submitting=true;
         try { await Session.Logout(); }
         catch(System.Exception) { roomHint="Could not sign out. Retry when connected.";Draw();return; }
@@ -189,7 +190,8 @@ public sealed partial class LocalDominoTable
         schedule=null;
         resetTime=0;
         accountMessage=error=null;
-        Session=new DominoSession(gameEndpoint,ApplyServer,message=>{error=message;Draw();});
+        stoppingQueue=false;
+        Session=new DominoSession(gameEndpoint,ApplyServer,TableRequestFailed);
         Session.Prewarm();
         accountScreen=true;
         Draw();
@@ -200,7 +202,8 @@ public sealed partial class LocalDominoTable
         accountScreen=false;
         Draw();
         string invite=DominoSession.Option("-dominoRoom");
-        if(Session.SignedIn && invite=="host")Session.Request("host");
+        if(Session.Queued){waiting=quickRoom=multiplayer=true;roomId=Session.Id;seated=1;capacity=4;GoHome();Session.Refresh();}
+        else if(Session.SignedIn && invite=="host")Session.Request("host");
         else if(Session.SignedIn && System.Text.RegularExpressions.Regex.IsMatch(invite,"^[a-f0-9]{24}$"))Session.Request("join",room:invite);
         else GoHome();
     }

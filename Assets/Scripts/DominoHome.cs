@@ -38,7 +38,7 @@ public sealed partial class LocalDominoTable
 
     void GoHome()
     {
-        if(Session==null || Session.Busy || loading)return;
+        if(Session==null || (!Session.Queued && (Session.Busy || loading)))return;
         home=true;
         rooms=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
@@ -46,7 +46,7 @@ public sealed partial class LocalDominoTable
         editing=previewTheme=confirm=confirmPlacement=openDropdown=-1;
         roomHint=null;
         selected=null;
-        Wallet();
+        if(loading)Draw();else Wallet();
     }
 
     void HomeButton(string title,float x,float y,float width,Color fill,Color ink,UnityEngine.Events.UnityAction action)
@@ -81,26 +81,32 @@ public sealed partial class LocalDominoTable
 
         Box("Play trim",-201,92,750,350,Brass);
         Box("Play panel",-201,92,742,342,Dark);
-        Label("Dominos",-346,194,395,32,Gold,true);
-        Label("Cut-Throat",-346,124,404,60,Paper,true);
-        bool resume=!string.IsNullOrEmpty(Session.Id) && !expired && Game?.MatchOver!=true;
-        string playSub=!Session.SignedIn
-            ? (resume ? "Continue your saved solo table" : "Solo saves here  /  Account for live & friends")
-            : (waiting ? "Room  /  "+seated+" of "+capacity+" seated" : multiplayer && resume ? "Live table  /  Round "+Game?.Round :
-                resume ? "Continue your table" : "Solo, private or quick match");
-        var playLabel=Label(playSub,-346,61,407,23,Mint);
-        playLabel.enableAutoSizing=true;
-        playLabel.fontSizeMin=15;
-        for(int i=-1;i<=1;i++){
-            var face=Box("Domino",9+66*i,130-17*i*i,88,176,Color.white,art.Face(i+5,i+5,themes[i+1]));
-            face.rectTransform.localRotation=Quaternion.Euler(0,0,-24*i);
+        if(Session.Queued){
+            Label("Finding players",-201,202,690,36,Paper,true);
+            QueueBanner(-201,113);
+            HomeButton("View queue",-465,-13,166,Gold,Dark,()=>{home=false;rooms=true;Draw();});
+        }else{
+            Label("Dominos",-346,194,395,32,Gold,true);
+            Label("Cut-Throat",-346,124,404,60,Paper,true);
+            bool resume=!string.IsNullOrEmpty(Session.Id) && !expired && Game?.MatchOver!=true;
+            string playSub=!Session.SignedIn
+                ? (resume ? "Continue your saved solo table" : "Solo saves here  /  Account for live & friends")
+                : (waiting ? "Room  /  "+seated+" of "+capacity+" seated" : multiplayer && resume ? "Live table  /  Round "+Game?.Round :
+                    resume ? "Continue your table" : "Solo, private or quick match");
+            var playLabel=Label(playSub,-346,61,407,23,Mint);
+            playLabel.enableAutoSizing=true;
+            playLabel.fontSizeMin=15;
+            for(int i=-1;i<=1;i++){
+                var face=Box("Domino",9+66*i,130-17*i*i,88,176,Color.white,art.Face(i+5,i+5,themes[i+1]));
+                face.rectTransform.localRotation=Quaternion.Euler(0,0,-24*i);
+            }
+            HomeButton(resume?"Resume":"Practice",-465,-13,166,Gold,Dark,()=>{
+                if(loading||Session.Busy)return;
+                home=false;
+                if(resume)Session.Refresh();else Session.Request("new",matchRule:matchRule);
+                Draw();
+            });
         }
-        HomeButton(resume?"Resume":"Practice",-465,-13,166,Gold,Dark,()=>{
-            if(loading||Session.Busy)return;
-            home=false;
-            if(resume)Session.Refresh();else Session.Request("new",matchRule:matchRule);
-            Draw();
-        });
         HomeButton("My tables",-289,-13,166,teal,Paper,OpenInbox);
         HomeButton("Lobby",-113,-13,166,teal,Paper,()=>{
             if(loading||Session.Busy)return;
@@ -118,7 +124,7 @@ public sealed partial class LocalDominoTable
         HomeButton("Shop",302,-13,154,Gold,Dark,()=>{if(!loading){editing=0;Wallet();}});
         HomeButton("FX packs",479,-13,164,Dark,Paper,()=>{if(!loading){showroom=true;Wallet();}});
 
-        if(!loading && walletReady && schedule!=null && Session.ShouldShowDaily(dailyResetAt,claimed))
+        if(!Session.Queued && !loading && walletReady && schedule!=null && Session.ShouldShowDaily(dailyResetAt,claimed))
             dailyPopup=true;
         if(dailyPopup){
             DailyPopup();

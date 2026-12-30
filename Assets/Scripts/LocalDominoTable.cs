@@ -193,21 +193,45 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Draw();
     }
 
+    static readonly string[] TileGroups={"Original","A-C","D-G","H-L","M-O","P-R","S-T","U-Z"};
+    int tileGroup;
+
+    static int TileGroup(int id)
+    {
+        if(id<DominoArt.FirstFlag)return 0;
+        char first=DominoArt.Titles[id][0];
+        if(first=='Å')first='A';
+        for(int i=1;i<TileGroups.Length;i++)
+            if(first<=TileGroups[i][2])return i;
+        return TileGroups.Length-1;
+    }
+
     void ThemeMenu()
     {
         if (previewTheme>=0) { ThemePreview(); return; }
-        Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,214,850,22,Mint);
+        bool flags=Session!=null && sets?.Count>DominoArt.FirstFlag;
+        if(!flags)tileGroup=0;
+        if(flags){
+            for(int i=0;i<TileGroups.Length;i++){
+                int group=i;
+                float tx=(i-3.5f)*106;
+                var tab=Box("Set group "+i,tx,205,101,48,i==tileGroup?Gold:Velvet);
+                Label(TileGroups[i],tx,205,96,20,i==tileGroup?Dark:Paper,true);
+                Click(tab,()=>{if(!loading){tileGroup=group;notice=null;Draw();}});
+            }
+        }else Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,214,850,22,Mint);
         var visible=new System.Collections.Generic.List<int>();
         for (int theme=0;theme<DominoArt.Titles.Length;theme++)
-            if (Session==null ? Owns(theme) : Visible(sets,theme)) visible.Add(theme);
+            if (TileGroup(theme)==tileGroup && (Session==null ? Owns(theme) : Visible(sets,theme))) visible.Add(theme);
         const int cols=5;
         const float stepX=164f, cardW=154f, cardH=198f, stepY=212f, topPad=12f, bottomPad=14f;
-        const float scrollTop=192f, scrollBottom=-200f, scrollWidth=864f;
+        float scrollTop=flags?172f:192f;
+        const float scrollBottom=-200f, scrollWidth=864f;
         int rows=visible.Count>0 ? (visible.Count+cols-1)/cols : 0;
         float contentH=rows>0 ? topPad+bottomPad+cardH+(rows-1)*stepY : scrollTop-scrollBottom;
         float totalH=Mathf.Max(scrollTop-scrollBottom,contentH);
         var prevCounter=counter;
-        counter=ShopScroll("Tiles scroll",scrollTop,scrollBottom,scrollWidth,contentH);
+        counter=ShopScroll("Tiles scroll "+tileGroup,scrollTop,scrollBottom,scrollWidth,contentH);
         for (int index=0;index<visible.Count;index++)
         {
             int id=visible[index];
@@ -223,13 +247,16 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             var title=Label(DominoArt.Titles[id],x,cy-46,cardW-12,19,Paper,true);
             title.enableAutoSizing=true;
             title.fontSizeMin=12;
+            title.textWrappingMode=TMPro.TextWrappingModes.Normal;
+            title.rectTransform.sizeDelta=new Vector2(cardW-12,42);
+            title.overflowMode=TMPro.TextOverflowModes.Ellipsis;
             string caption=equippedHere ? "Equipped" : Owns(id) ? "Owned" : ThemeCost(id);
             var cap=Label(caption,x,cy-76,cardW-12,17,equippedHere || !Owns(id) ? Gold : Mint,equippedHere);
             cap.enableAutoSizing=true;
             cap.fontSizeMin=11;
         }
         counter=prevCounter;
-        Label(notice ?? "Preview any theme for free. Tap a tile to see it in play.",0,-224,840,21,Mint);
+        Label(notice ?? (flags?"Choose A-Z for country flags. Tap a set to preview.":"Tap a set to preview."),0,-224,840,21,Mint);
         ActionButton(home?"< Back":"To table",0,-289,Resume);
     }
 
@@ -281,6 +308,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             ActionButton(equippedHere ? "Equipped" : "Equip",152,-252,()=>{
                 if(loading || equippedHere)return;
                 previewTheme=-1;
+                tileGroup=TileGroup(id);
                 Assign(id);
             });
             return;
@@ -336,18 +364,73 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
     }
     float checkExpiry;
-    async void LeaveQueue()
+    TextMeshProUGUI queueStatus;
+    int queueSecond=-1;
+    bool stoppingQueue;
+
+    void QueueBanner(float x,float y)
     {
-        var source=Session;
-        if(source.Busy)return;
-        bool left=await source.CancelQuick();
-        if(!this || Session!=source)return;
-        if(!left){source.Refresh();return;}
+        Box("Queue banner",x,y,714,86,Velvet);
+        queueStatus=Label("",x-110,y,470,24,Mint,true);
+        queueStatus.enableAutoSizing=true;
+        queueStatus.fontSizeMin=15;
+        queueSecond=-1;
+        UpdateQueueStatus();
+        HomeButton(stoppingQueue?"Stopping...":"Stop Queue",x+242,y,202,Gold,Dark,LeaveQueue);
+    }
+
+    void UpdateQueueStatus()
+    {
+        if(!queueStatus || Session?.Queued!=true || queueSecond==Session.QueueSeconds)return;
+        queueSecond=Session.QueueSeconds;
+        string mode=matchRule=="teams"?"2v2 Blitz":blitz?"Blitz":"Quick Match";
+        string status=Session.Recovering?"Reconnecting":"Queued";
+        queueStatus.text=status+"  /  "+mode+"  /  "+seated+" of "+capacity+"  /  "+
+            (queueSecond/60).ToString("00")+":"+(queueSecond%60).ToString("00");
+    }
+
+    void TableRequestFailed(string message)
+    {
+        if(waiting && quickRoom && !Session.Expired){
+            if(!Session.Queued && string.IsNullOrEmpty(Session.Id)){QueueClosed();return;}
+            if(Session.Queued){
+                queueSecond=-1;
+                UpdateQueueStatus();
+                if(!Session.Recovering)Notify(message);
+                return;
+            }
+        }
+        error=message;
+        Draw();
+    }
+
+    void QueueClosed()
+    {
         roomId=null;Game=null;
         knockedSeat=-1;
         waitingKnownNames.Clear();waitingPrevSeated=0;
-        quickRoom=waiting=multiplayer=false;
-        rooms=true;openDropdown=-1;Draw();
+        quickRoom=waiting=multiplayer=stoppingQueue=false;
+        rooms=!home;openDropdown=-1;
+        activeModeTip=null;
+        CloseChat();
+        Draw();
+    }
+
+    async void LeaveQueue()
+    {
+        var source=Session;
+        if(source?.Queued!=true || stoppingQueue)return;
+        stoppingQueue=true;
+        Draw();
+        while(this && Session==source && source.Busy && source.Queued)await System.Threading.Tasks.Task.Yield();
+        if(!this || Session!=source || !source.Queued)return;
+        bool left=await source.CancelQuick();
+        if(!this || Session!=source)return;
+        stoppingQueue=false;
+        if(left){QueueClosed();return;}
+        // The final seat may have filled before cancellation reached the server.
+        source.Refresh();
+        Draw();
     }
 
     async void LeavePrivateRoom()
@@ -411,7 +494,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Box("Lobby trim",0,0,888,770,Brass);
         Box("Lobby",0,0,880,762,Dark);
         Label(Application.productName,0,338,500,22,Gold,true);
-        if(!waiting || !quickRoom) HomeButton("< Back",-346,330,152,Velvet,Paper,GoHome);
+        HomeButton("< Back",-346,330,152,Velvet,Paper,GoHome);
         if(waiting){
             ChatButton(325,330);
             Label(quickRoom?"Quick Match":"Private room",0,270,820,44,Paper,true);
@@ -432,7 +515,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if(quickRoom){
                 Label("Starts automatically with four people. No bots.",0,-96,810,26,Paper);
                 Label(blitz?"BLITZ   /   "+FormatDuration(ruleBlitzSeconds)+" per turn":FormatDuration(ruleQuickSeconds)+" per turn",0,-145,810,22,Mint);
-                ActionButton("Leave queue",0,-269,LeaveQueue);
+                QueueBanner(0,-236);
+                HomeButton("Browse while waiting",0,-331,370,Velvet,Paper,GoHome);
                 MaybeShowModeTip();
                 return;
             }
@@ -676,6 +760,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
     void ApplyServer(Newtonsoft.Json.Linq.JObject state)
     {
+        bool wasQueued=waiting && quickRoom;
         bool sameTurn=roomId==(string)state["_id"] && Session.Revision==(int)state["__v"];
         int previousCount=Game?.Board.Count??0;
         bool playing = !sameTurn && Game!=null && !Game.Finished && roomId==(string)state["_id"];
@@ -686,6 +771,17 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         expired=(string)state["status"]=="expired";
         inProgress=(string)state["status"]=="in_progress";
         quickRoom=(bool?)state["quick"]??false;
+        if(wasQueued && !waiting){
+            stoppingQueue=false;
+            home=rooms=profileOpen=wardrobeOpen=deleteOpen=blockedOpen=statsOpen=false;
+            friendsOpen=addingFriend=helpOpen=inboxOpen=dailyPopup=false;
+            inboxRequest++;
+            showroom=placementShop=clothesShop=rubyShop=checkout=finishing=false;
+            editing=previewTheme=confirm=confirmPlacement=openDropdown=-1;
+            activeModeTip=null;
+            CloseChat();
+            if(inProgress)Notify("Match found!");
+        }
         if (state["matchRule"]!=null)
         {
             string rawRule=(string)state["matchRule"];
@@ -782,6 +878,12 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             : 0;
         lastNudgeCountdown = -1;
         if(!sameTurn && multiplayer)CheckMoves(state,changed || Session.Revision<0);
+        if(wasQueued && waiting && quickRoom && home){
+            // Do not tear down the active shop, keyboard or preview on a seat update.
+            queueSecond=-1;
+            UpdateQueueStatus();
+            return;
+        }
         if(waiting || expired){Game=null;knockedSeat=-1;currentNudge=null;nudgeCooldownEnd=0;nudging=false;Draw();return;}
         deadline=state["turnDeadline"]==null?"":state["turnDeadline"].ToObject<System.DateTime>().ToLocalTime().ToString("MMM d HH:mm");
         if(sameTurn && Game!=null) { Draw();return; }
@@ -815,6 +917,33 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         nextMove = Time.unscaledTime + (Game.IsTeams && lastSeat == 2 && lastPlacedTile ? 1.25f : .65f);
         if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !clothesShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
         else Draw();
+    }
+
+    bool confirmOfflineEnd;
+
+    void EndOfflineGame()
+    {
+        if(Session!=null || !confirmOfflineEnd)return;
+        confirmOfflineEnd=false;
+        Game=lastLocalDeal=lastLocalBlock=null;
+        selected=null;
+        knockedSeat=-1;
+        recent="";
+        Draw();
+    }
+
+    void OfflineMenu()
+    {
+        Box("Offline menu",0,0,690,290,Dark);
+        Label(confirmOfflineEnd?"End this offline game?":"Offline game ended",0,70,640,36,Gold,true);
+        if(confirmOfflineEnd){
+            Label("Your progress in this match will be lost.",0,10,640,23,Paper);
+            ActionButton("Keep playing",-135,-75,()=>{confirmOfflineEnd=false;Draw();});
+            HomeButton("End game",135,-75,235,Velvet,Paper,EndOfflineGame);
+        }else{
+            ActionButton("New game",gameEndpoint==null?0:-135,-65,Offline);
+            if(gameEndpoint!=null)ActionButton("Sign in",135,-65,BeginAccount);
+        }
     }
 
     void Offline()
@@ -1029,6 +1158,11 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     void Update()
     {
         if (!canvas) return;
+        if(Session?.Queued==true && !Session.Expired){
+            Session.Tick();
+            UpdateQueueStatus();
+        }
+        if(confirmOfflineEnd && Input.GetKeyDown(KeyCode.Escape)){confirmOfflineEnd=false;Draw();return;}
         if(chatPanel && Input.GetKeyDown(KeyCode.Escape)){CloseChat();return;}
         if(helpOpen && Input.GetKeyDown(KeyCode.Escape)){CloseHelp();return;}
         if(inboxOpen && Input.GetKeyDown(KeyCode.Escape)){CloseInbox();return;}
@@ -1061,7 +1195,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (!home && !rooms && !waiting && !expired && !accountScreen && !submitting && !HasRecap && error == null && !finishing && !dealing && !dragFace && Game != null && editing < 0 && !showroom && !placementShop && !clothesShop && !rubyShop && !gameSettings && !friendsOpen && !helpOpen && !inboxOpen)
                 Draw();
         }
-        if(accountScreen || submitting || HasRecap)return;
+        if(accountScreen || submitting || HasRecap || confirmOfflineEnd || (Session==null && Game==null))return;
         FriendsTick();
         if(home){
             if(!loading && !showroom && !placementShop && !clothesShop && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
@@ -1072,7 +1206,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (error!=null) { if(Session?.Recovering==true) Session.Tick(); return; }
         if (Session!=null)
         {
-            Session.Tick();
+            if(!Session.Queued)Session.Tick();
             UpdateBlitz();
             UpdateNudgeCountdown();
             if (Session.Live!=wasLive) { wasLive=Session.Live; Draw(); }
@@ -1260,6 +1394,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         nudgeBg=null;
         lastSize = canvas.rect.size;
         if (lastSize.x<=0 || lastSize.y<=0) return;
+        queueStatus=null;
+        RememberShopScroll();
         if (root) { root.gameObject.SetActive(false); Destroy(root.gameObject); }
         root = (RectTransform)new GameObject("Cutthroat",typeof(RectTransform)).transform;
         root.SetParent(canvas,false);
@@ -1315,6 +1451,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             return;
         }
         if (rooms || waiting || expired) { Rooms(); return; }
+        if(Session==null && (confirmOfflineEnd || Game==null)){OfflineMenu();return;}
         if (Game==null) { Label("Connecting to server...",0,0,w-40,34,Paper,true); return; }
         if (!finishing && (showroom || placementShop || clothesShop || editing>=0 || rubyShop)) { Merchant(); return; }
         if (showroom || placementShop || clothesShop || rubyShop) return;
@@ -1322,7 +1459,12 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Box("Header",0,top-38,w+60,76,Dark);
         Box("Emblem",50-w/2,top-38,25,50,Color.white,art.Face(2,3,themes[0])).rectTransform.localRotation = Quaternion.Euler(0,0,15);
         if(Session!=null) Click(Box("Home",203-w/2,top-38,242,68,Dark),GoHome);
-        Label(Session==null?Application.productName:"< BACK",203-w/2,top-26,270,Session==null?22:30,Paper,true);
+        else Click(Box("End offline game",203-w/2,top-38,242,68,Dark),()=>{
+            if(finishing || dealing || dragFace || gameSettings)return;
+            confirmOfflineEnd=true;
+            Draw();
+        });
+        Label(Session==null?"End game":"< BACK",203-w/2,top-26,270,Session==null?22:30,Paper,true);
         blitzLabel=Label(Session==null ? "OFFLINE" : multiplayer ? (Session.Live ? "LIVE" : "SYNC")+"  "+deadline : "PRACTICE",
             203-w/2,top-57,270,18,Mint,true);
         lastSecond=-1;
@@ -1372,12 +1514,16 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             var title=Label(seatTitle,x+(hasLook?22:0),top-106,span-(hasLook?90:30),22,active ? Dark : (isPartner ? Gold : Paper),true);
             title.enableAutoSizing=true;
             title.fontSizeMin=14;
+            title.overflowMode=TMPro.TextOverflowModes.Ellipsis;
             bool revealBlocked = Game.IsBlocked && Game.Hands[i]!=null && Game.Hands[i].Count>0;
             int pipTotal = revealBlocked ? Game.PipTotal(i) : -1;
             string subInfo = pipTotal>=0
                 ? Score(i)+"   /   "+pipTotal+(pipTotal==1 ? " pip" : " pips")
                 : Score(i)+"   /   "+count+(count==1 ? " tile" : " tiles");
-            Label(subInfo,x,top-132,span-26,19,active ? Dark : (revealBlocked && Game.Winner==i ? Gold : Mint),revealBlocked && Game.Winner==i);
+            if(revealBlocked && showSix && Game.IsSixed(i))subInfo="GOT SIX!  /  "+subInfo;
+            var seatInfo=Label(subInfo,x+(hasLook?22:0),top-132,span-(hasLook?90:26),19,active ? Dark : (revealBlocked && Game.Winner==i ? Gold : Mint),revealBlocked && Game.Winner==i);
+            seatInfo.enableAutoSizing=true;
+            seatInfo.fontSizeMin=12;
             if(multiplayer)Character(seatLooks[i],x-span*.5f+36,top-119,44,true);
             if(dealing)continue;
             int tileCount = revealBlocked ? Game.Hands[i].Count : count;
@@ -1398,7 +1544,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 }
                 Box("Seat "+i+(revealBlocked ? " face " : " back ")+j,tileX,top-181,width,width*2,Color.white,tileSprite);
             }
-            if(showSix && Game.IsSixed(i))
+            if(!revealBlocked && showSix && Game.IsSixed(i))
             {
                 float badgeW=Mathf.Min(180,span-36);
                 Box("Sixed Rim "+i,x,top-181,badgeW+4,44,localSixed ? SixRedBright : Brass);
@@ -1407,7 +1553,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 sLabel.enableAutoSizing=true;
                 sLabel.fontSizeMin=13;
             }
-            else if(i==knockedSeat && Time.unscaledTime<knockedUntil)
+            else if(!Game.Finished && i==knockedSeat && Time.unscaledTime<knockedUntil)
             {
                 float badgeW=Mathf.Min(180,span-36);
                 Box("Knocked "+i,x,top-181,badgeW,40,Plum);
@@ -1417,7 +1563,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
         }
 
-        if(!dealing)DrawBoard(36,h-556);
+        bool showBreakout=Game.Finished && Game.MatchOver && Game.EveryoneBrokeOut && Game.SixedSeats.Count==0 && !finishing;
+        float bannerSpace=showSix || showBreakout ? 132f : 0f;
+        if(!dealing)DrawBoard(36+bannerSpace*.5f,h-556-bannerSpace);
         float bottom = -top;
         Box("Rack",0,bottom+108,w+60,216,Dark);
         Box("Rail",0,bottom+216,w+60,3,localSixed ? SixRedBright : Gold);
@@ -1498,7 +1646,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                     string subtitle = localSixed ? "0 wins — Six-Love!" : "Six-Love!";
                     float bannerW = Mathf.Min(760, w - 60);
                     float bannerH = 112;
-                    float bannerY = 36;
+                    float bannerY = bottom+374;
                     Box("SixLove shadow", 0, bannerY - 4, bannerW + 12, bannerH + 12, new Color(0, 0, 0, .5f));
                     Box("SixLove border", 0, bannerY, bannerW + 10, bannerH + 10, localSixed ? SixRedBright : Gold);
                     if (!localSixed) Box("SixLove trim", 0, bannerY, bannerW + 2, bannerH + 2, Oak);
@@ -1511,11 +1659,11 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                     sixSub.fontSizeMin = 14;
                 }
             }
-            else if (Game.Finished && Game.MatchOver && Game.EveryoneBrokeOut && Game.SixedSeats.Count == 0 && !finishing)
+            else if (showBreakout)
             {
                 float bannerW = Mathf.Min(760, w - 60);
                 float bannerH = 112;
-                float bannerY = 36;
+                float bannerY = bottom+374;
                 Box("Breakout shadow", 0, bannerY - 4, bannerW + 12, bannerH + 12, new Color(0, 0, 0, .5f));
                 Box("Breakout border", 0, bannerY, bannerW + 10, bannerH + 10, Gold);
                 Box("Breakout trim", 0, bannerY, bannerW + 2, bannerH + 2, Mint);
@@ -1534,7 +1682,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             float resX = Game.MatchOver ? -195 : -135;
             float resW = Game.MatchOver ? 390 : 500;
             var resLabel = Label(result,resX,bar+7,resW,32,Paper,true);
-            if (Game.MatchOver) { resLabel.enableAutoSizing=true; resLabel.fontSizeMin=18; }
+            resLabel.enableAutoSizing=true;
+            resLabel.fontSizeMin=18;
+            resLabel.overflowMode=TextOverflowModes.Ellipsis;
             if (Game.Winner>=0 && Game.Count(Game.Winner)>0)
             {
                 var subLabel = Label("Blocked  /  Lowest pip total",resX,bar-25,Game.MatchOver ? 390 : 490,22,Mint);
@@ -1677,6 +1827,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 landingFace=face;
                 if (finishing) shadow.enabled=false;
             }
+            if (Game.Finished) continue;
             if (i==0) Target(x-reach-39,y,true,Vector2.left,n==1?reach:Mathf.Min(reach,s));
             if (i==n-1)
             {

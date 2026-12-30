@@ -219,6 +219,11 @@ public sealed class DominoSession : IDisposable
             key+="."+user;
             ApplyCloudPreferences(result["player"]["preferences"] as JObject);
             Id=(string)result["gameId"]??"";
+            string queuedRoom=PlayerPrefs.GetString(key+".queue");
+            if(!string.IsNullOrEmpty(queuedRoom)){
+                SetQueue(queuedRoom);
+                Id=queuedRoom;
+            }
             http.DefaultRequestHeaders.Remove("X-User-Id");
             http.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",authToken);
         }
@@ -318,13 +323,41 @@ public sealed class DominoSession : IDisposable
         }
     }
 
+    public bool Queued { get; private set; }
+    double queueStart;
+    public int QueueSeconds=>Math.Max(0,(int)(Time.realtimeSinceStartupAsDouble-queueStart));
+
+    void SetQueue(string id)
+    {
+        if(!SignedIn)return;
+        if(string.IsNullOrEmpty(id)){
+            Queued=false;
+            if(!PlayerPrefs.HasKey(key+".queue"))return;
+            PlayerPrefs.DeleteKey(key+".queue");
+            PlayerPrefs.DeleteKey(key+".queuedAt");
+        }else{
+            if(Queued && id==Id)return;
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if(PlayerPrefs.GetString(key+".queue")!=id ||
+               !long.TryParse(PlayerPrefs.GetString(key+".queuedAt"),out var since) || since<=0 || since>now)
+                since=now;
+            queueStart=Time.realtimeSinceStartupAsDouble-(now-since);
+            Queued=true;
+            PlayerPrefs.SetString(key+".queue",id);
+            PlayerPrefs.SetString(key+".queuedAt",since.ToString());
+        }
+        PlayerPrefs.Save();
+    }
+
     public async Task<bool> CancelQuick()
     {
-        if(Busy || disposed)return false;
+        if(Busy || disposed || !Queued)return false;
         Busy=true;
         try{
             using(var reply=await http.PostAsync(endpoint+"/api/games/"+Id+"/cancel-quick",null)){
                 if(!reply.IsSuccessStatusCode || disposed)return false;
+                SetQueue(null);
+                Recovering=false;
                 Disconnect();
                 isPractice=false;
                 notified=Revision=-1;
@@ -341,7 +374,7 @@ public sealed class DominoSession : IDisposable
 
     public async void Request(string action=null, Domino tile=null, bool left=false, string room=null, int seconds=86400, int seats=4, string matchRule=null)
     {
-        if (disposed || Busy) return;
+        if (disposed || Busy || (Queued && action!=null)) return;
         Busy = true;
         Recovering=false;
         try
@@ -376,8 +409,12 @@ public sealed class DominoSession : IDisposable
                     }
                     if ((int)response.StatusCode==404 && !create && action==null)
                     {
+                        Disconnect();
+                        notified=Revision=-1;
+                        SetQueue(null);
                         Id = "";
                         PlayerPrefs.DeleteKey(key+".game");
+                        PlayerPrefs.Save();
                         throw new InvalidOperationException("Saved table missing. Retry to start a new one.");
                     }
                     if (!response.IsSuccessStatusCode)
@@ -402,6 +439,7 @@ public sealed class DominoSession : IDisposable
                     if (create || Revision!=revision || styleChange || nudgeChange || (string)state["status"]=="expired" && !expired)
                     {
                         expired=(string)state["status"]=="expired";
+                        SetQueue((bool?)state["quick"]==true && (string)state["status"]=="waiting" ? (string)state["_id"] : null);
                         receive(state);
                         Id = (string)state["_id"];
                         Revision = revision;
@@ -420,7 +458,7 @@ public sealed class DominoSession : IDisposable
         {
             if (!disposed)
             {
-                Recovering=ex is HttpRequestException || ex is TaskCanceledException;
+                Recovering=ex is HttpRequestException || ex is TaskCanceledException || (Queued && !Expired);
                 if(Recovering) {Disconnect();notified=-1;}
                 Debug.LogWarning("Table request: "+ex.GetBaseException().Message);
                 failed(ex is InvalidOperationException ? ex.Message : "Cannot reach the game server.");
@@ -503,7 +541,7 @@ public sealed class DominoSession : IDisposable
 
     public void OpenRoom(string room)
     {
-        if(disposed || string.IsNullOrEmpty(room))return;
+        if(disposed || Busy || Queued || string.IsNullOrEmpty(room))return;
         Disconnect();
         isPractice=false;
         notified=Revision=-1;

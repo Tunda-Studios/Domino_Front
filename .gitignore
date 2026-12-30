@@ -67,6 +67,8 @@ sysinfo.txt
 !Assets/Prefab/**/*.meta
 !Assets/DominoPool.cs.meta
 !Assets/Resources/ApiEndpoints.json.meta
+!Assets/Resources/CaribbeanFlags.png.meta
+!Assets/Resources/CountryPips.bytes.meta
 !ProjectSettings/EditorBuildSettings.asset
 
 # =============== Ignore platform-specific ===============

@@ -156,10 +156,12 @@ public sealed partial class LocalDominoTable
 
             HomeButton(id == Session.Id ? "Current" : "Open", 304, y, 152, myTurn ? Gold : Mint, Dark, () =>
             {
+                if(Session.Busy)return;
+                if(Session.Queued && id!=Session.Id){Notify("Stop Queue before opening another table.");return;}
                 inboxOpen = false;
                 home = false;
                 rooms = false;
-                Session.OpenRoom(id);
+                if(!Session.Queued)Session.OpenRoom(id);
                 Draw();
             });
         }

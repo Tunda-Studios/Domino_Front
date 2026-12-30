@@ -27,6 +27,7 @@ public sealed partial class LocalDominoTable
             sfxSource.volume = 0.7f;
         }
         if (sfxClips != null) return;
+        float contact = 0f;
         sfxClips = new[]
         {
             BuildTone("SfxPlace", 0.08f, (t, n) =>
@@ -37,19 +38,26 @@ public sealed partial class LocalDominoTable
                  n * 0.45f * Mathf.Exp(-t * 28f)) * Mathf.Exp(-t * 14f)),
             BuildTone("SfxDraw", 0.07f, (t, n) =>
                 (Mathf.Sin(2f * Mathf.PI * (520f + 220f * t / 0.07f) * t) * 0.45f + n * 0.18f) * Mathf.Exp(-t * 42f)),
-            BuildTone("SfxKnock", 0.28f, (t, n) =>
+            BuildTone("SfxKnock", 0.36f, (t, n) =>
             {
-                float Knock(float dt, float pitchScale)
+                // Soften the contact noise without blurring the initial knuckle strike.
+                contact += .44f * (n - contact);
+                float Knock(float dt, float hardness)
                 {
-                    if (dt < 0f) return 0f;
-                    float bodyFreq = (210f - 45f * Mathf.Min(1f, dt / 0.045f)) * pitchScale;
-                    float body = Mathf.Sin(2f * Mathf.PI * bodyFreq * dt) * 0.62f * Mathf.Exp(-dt * 36f);
-                    float wood = Mathf.Sin(2f * Mathf.PI * (540f * pitchScale) * dt) * 0.28f * Mathf.Exp(-dt * 68f);
-                    float tap = n * 0.36f * Mathf.Exp(-dt * 140f);
-                    return body + wood + tap;
+                    if (dt < 0f || dt > .20f) return 0f;
+                    // Both taps excite the same tabletop. Higher modes die out first.
+                    float phase = 2f * Mathf.PI * dt;
+                    float body = .28f * Mathf.Sin(phase * 154f) * Mathf.Exp(-dt * 39f)
+                               + .32f * Mathf.Sin(phase * 327f) * Mathf.Exp(-dt * 53f)
+                               + .22f * Mathf.Sin(phase * 513f) * Mathf.Exp(-dt * 76f);
+                    float attack = .19f * Mathf.Sin(phase * 862f) * Mathf.Exp(-dt * 109f)
+                                 + .15f * Mathf.Sin(phase * 1437f) * Mathf.Exp(-dt * 175f)
+                                 + .27f * contact * Mathf.Exp(-dt * 280f);
+                    return Mathf.Min(1f, dt * 4500f) * (body + hardness * attack);
                 }
-                return Knock(t, 1f) + Knock(t - 0.125f, 0.94f) * 0.92f;
+                return Knock(t, 1f) + .83f * Knock(t - .16f, .78f);
             }),
+
             BuildTone("SfxTurn", 0.22f, (t, _) =>
             {
                 float f = t < 0.09f ? 587.33f : 880f;
