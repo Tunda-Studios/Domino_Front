@@ -99,7 +99,26 @@ jobs:
           ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
           ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          SUBMIT_TO_PLAY: ${{ inputs.submit_to_play }}
+          TRACK: ${{ inputs.track }}
+          RELEASE_STATUS: ${{ inputs.release_status }}
         run: |
+          case "$TRACK" in
+            internal|alpha|beta|production) ;;
+            *)
+              echo "Invalid track '$TRACK'. Must be one of: internal, alpha, beta, production."
+              exit 1
+              ;;
+          esac
+
+          case "$RELEASE_STATUS" in
+            draft|completed) ;;
+            *)
+              echo "Invalid release_status '$RELEASE_STATUS'. Must be one of: draft, completed."
+              exit 1
+              ;;
+          esac
+
           if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
             echo "Missing Unity license in the Domino environment or repository secrets: set UNITY_LICENSE (personal .ulf) or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD."
             exit 1
@@ -110,7 +129,7 @@ jobs:
             exit 1
           fi
 
-          if [ "${{ inputs.submit_to_play }}" = "true" ]; then
+          if [ "$SUBMIT_TO_PLAY" = "true" ]; then
             if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
               echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON repository secret is missing."
               exit 1
@@ -157,6 +176,7 @@ jobs:
           name: dominos-android-aab-${{ steps.version.outputs.number }}
           path: build/Android/*.aab
           if-no-files-found: error
+          retention-days: 7
 
       - name: Upload to Google Play
         if: ${{ inputs.submit_to_play }}
