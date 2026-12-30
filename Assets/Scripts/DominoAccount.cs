@@ -3,23 +3,35 @@ using TMPro;
 
 public sealed partial class LocalDominoTable
 {
-    bool accountScreen, registering, submitting;
+    bool accountScreen, registering, submitting, showPassword;
     string gameEndpoint, accountMessage, address="", alias="";
-    TMP_InputField passwordInput;
+    TMP_InputField passwordInput, confirmPasswordInput;
+    TextMeshProUGUI passwordToggleLabel, confirmToggleLabel;
 
-    TMP_InputField AccountField(string title,string initial,float y,bool secret=false,TMP_InputField.ContentType contentType=TMP_InputField.ContentType.Standard)
+    void TogglePasswordVisibility()
     {
-        Label(title,0,y+52,620,21,Mint,true);
+        showPassword=!showPassword;
+        var mode=showPassword?TMP_InputField.ContentType.Standard:TMP_InputField.ContentType.Password;
+        if(passwordInput){ passwordInput.contentType=mode; passwordInput.ForceLabelUpdate(); }
+        if(confirmPasswordInput){ confirmPasswordInput.contentType=mode; confirmPasswordInput.ForceLabelUpdate(); }
+        var text=showPassword?"Hide":"Show";
+        if(passwordToggleLabel) passwordToggleLabel.text=text;
+        if(confirmToggleLabel) confirmToggleLabel.text=text;
+    }
+
+    TMP_InputField AccountField(string title,string initial,float y,bool secret=false,TMP_InputField.ContentType contentType=TMP_InputField.ContentType.Standard,System.Action<TextMeshProUGUI> onToggleLabel=null)
+    {
+        Label(title,0,y+50,620,21,Mint,true);
         var box=Box(title+" field",0,y,610,62,Paper);
         box.raycastTarget=true;
-        var viewport=Node("Text area",0,0,572,56);
+        var viewport=Node("Text area",0,0,secret?477:572,56);
         viewport.SetParent(box.rectTransform,false);
         viewport.anchorMin=Vector2.zero;
         viewport.anchorMax=Vector2.one;
         viewport.offsetMin=new Vector2(19,3);
-        viewport.offsetMax=new Vector2(-19,-3);
+        viewport.offsetMax=new Vector2(secret?-114:-19,-3);
         viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
-        var text=Label("",0,0,570,27,Dark);
+        var text=Label("",0,0,secret?475:570,27,Dark);
         text.rectTransform.SetParent(viewport,false);
         text.rectTransform.anchorMin=Vector2.zero;
         text.rectTransform.anchorMax=Vector2.one;
@@ -35,47 +47,62 @@ public sealed partial class LocalDominoTable
         field.richText=false;
         field.shouldHideMobileInput=true;
         field.characterLimit=secret?72:254;
-        if(secret) field.contentType=TMP_InputField.ContentType.Password;
+        if(secret) field.contentType=showPassword?TMP_InputField.ContentType.Standard:TMP_InputField.ContentType.Password;
         else if(contentType!=TMP_InputField.ContentType.Standard) field.contentType=contentType;
         field.text=initial;
+        if(secret){
+            Click(Box(title+" toggle",252,y,92,48,new Color32(18,65,67,255)),TogglePasswordVisibility);
+            var toggle=Label(showPassword?"Hide":"Show",252,y,86,20,Gold,true);
+            onToggleLabel?.Invoke(toggle);
+        }
         return field;
     }
 
     void AccountScreen()
     {
-        Box("Border",0,0,740,780,Gold);
-        Box("Account panel",0,0,734,774,Dark);
-        Label(Application.productName,0,336,640,22,Gold,true);
-        Label(registering?"Create account":"Sign in",0,276,630,44,Paper,true);
-        if(registering) AccountField("Unique username  /  2-16 characters",alias,165).onValueChanged.AddListener(value=>alias=value);
-        AccountField("Email",address,registering?51:120,false,TMP_InputField.ContentType.EmailAddress).onValueChanged.AddListener(value=>address=value);
-        passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?-63:-1,true);
-        if(!registering) RecoveryLink("Forgot password?",0,true);
-        var note=Label(accountMessage??(registering?"By registering, you agree to our Terms of Service & zero-tolerance chat rules.":"Guests save solo progress on this device. Create an account for live matches, friends & custom characters."),0,-138,700,19,Mint);
-        note.rectTransform.sizeDelta=new Vector2(680,48);
+        passwordToggleLabel=confirmToggleLabel=null;
+        float panelH=registering?820:780;
+        Box("Border",0,0,740,panelH,Gold);
+        Box("Account panel",0,0,734,panelH-6,Dark);
+        Label(Application.productName,0,registering?378:336,640,registering?20:22,Gold,true);
+        Label(registering?"Create account":"Sign in",0,registering?328:276,630,registering?38:44,Paper,true);
+        if(registering) AccountField("Unique username  /  2-16 characters",alias,224).onValueChanged.AddListener(value=>alias=value);
+        AccountField("Email",address,120,false,TMP_InputField.ContentType.EmailAddress).onValueChanged.AddListener(value=>address=value);
+        passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?16:-1,true,onToggleLabel:l=>passwordToggleLabel=l);
+        if(registering){
+            confirmPasswordInput=AccountField("Confirm password","",-88,true,onToggleLabel:l=>confirmToggleLabel=l);
+        }else{
+            confirmPasswordInput=null;
+            confirmToggleLabel=null;
+            RecoveryLink("Forgot password?",-156,true);
+            RecoveryLink("Resend verification",156,false);
+        }
+        var note=Label(accountMessage??(registering?"By registering, you agree to our Terms of Service & zero-tolerance chat rules.":"Guests save solo progress on this device. Create an account for live matches, friends & custom characters."),0,registering?-152:-138,700,19,Mint);
+        note.rectTransform.sizeDelta=new Vector2(680,registering?44:48);
         note.textWrappingMode=TextWrappingModes.Normal;
         note.enableAutoSizing=true;
-        note.fontSizeMin=16;
-        ActionButton(submitting?"Please wait":registering?"Register":"Sign in",0,-200,()=>SubmitAccount());
-        ActionButton(registering?"Sign in":"Register",-147,-290,()=>{
+        note.fontSizeMin=15;
+        ActionButton(submitting?"Please wait":registering?"Register":"Sign in",0,registering?-218:-200,()=>SubmitAccount());
+        ActionButton(registering?"Sign in":"Register",-147,registering?-300:-290,()=>{
             if(submitting)return;
-            registering=!registering;accountMessage=null;Draw();
+            registering=!registering;showPassword=false;accountMessage=null;Draw();
         });
-        ActionButton("Play as Guest",147,-290,()=>{if(!submitting) EnterTable();});
+        ActionButton("Play as Guest",147,registering?-300:-290,()=>{if(!submitting) EnterTable();});
         if(Session!=null){
-            var priv=Box("Privacy link",-96,-354,170,34,Velvet);
+            float legalY=registering?-368:-354;
+            var priv=Box("Privacy link",-96,legalY,170,34,Velvet);
             Click(priv,()=>Application.OpenURL(Session.LegalUrl("/privacy")));
-            Label("Privacy Policy",-96,-354,162,17,Mint,true);
-            var terms=Box("Terms link",96,-354,170,34,Velvet);
+            Label("Privacy Policy",-96,legalY,162,17,Mint,true);
+            var terms=Box("Terms link",96,legalY,170,34,Velvet);
             Click(terms,()=>Application.OpenURL(Session.LegalUrl("/terms")));
-            Label("Terms of Service",96,-354,162,17,Mint,true);
+            Label("Terms of Service",96,legalY,162,17,Mint,true);
         }
     }
 
     void RecoveryLink(string title,float x,bool reset)
     {
-        Click(Box(title,x,-86,303,48,new Color32(18,65,67,255)),()=>RequestEmail(reset));
-        Label(title,x,-86,295,22,Gold,true);
+        Click(Box(title,x,-86,296,48,new Color32(18,65,67,255)),()=>RequestEmail(reset));
+        Label(title,x,-86,288,21,Gold,true);
     }
 
     async void RequestEmail(bool reset)
@@ -105,7 +132,16 @@ public sealed partial class LocalDominoTable
         Debug.Log(registering ? "[Domino Auth] Register pressed" : "[Domino Auth] Sign in pressed");
 #endif
         var password=passwordInput.text;
+        var confirm=registering && confirmPasswordInput ? confirmPasswordInput.text : password;
+        if(registering && password!=confirm){
+            submitting=false;
+            accountMessage="Passwords do not match.";
+            Draw();
+            return;
+        }
         passwordInput.text="";
+        if(confirmPasswordInput) confirmPasswordInput.text="";
+        showPassword=false;
         var session=Session;
         try {
             var request=session.SignIn(registering,address.Trim(),password,alias.Trim());
@@ -155,6 +191,7 @@ public sealed partial class LocalDominoTable
         for(int i=0;i<4;i++) themes[i]=i;
         address=alias="";
         registering=false;
+        showPassword=false;
         BeginAccount();
     }
 
@@ -174,6 +211,7 @@ public sealed partial class LocalDominoTable
         for(int i=0;i<4;i++) themes[i]=i;
         BeginAccount();
         registering=true;
+        showPassword=false;
         accountMessage=prompt??"Create a free account to play live matches, add friends, and customize your character.";
         Draw();
     }
@@ -190,6 +228,7 @@ public sealed partial class LocalDominoTable
         schedule=null;
         resetTime=0;
         accountMessage=error=null;
+        showPassword=false;
         stoppingQueue=false;
         Session=new DominoSession(gameEndpoint,ApplyServer,TableRequestFailed);
         Session.Prewarm();
