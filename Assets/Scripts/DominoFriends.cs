@@ -103,8 +103,8 @@ public sealed partial class LocalDominoTable
     {
         Box("Friends frame",0,0,890,772,Brass);
         Box("Friends panel",0,0,882,764,Dark);
-        Label("Friends",-300,322,250,44,Paper,true);
-        FriendButton("Back",339,320,147,()=>{friendsOpen=addingFriend=false;removing=null;Draw();});
+        HomeButton("< Back",-346,330,152,Velvet,Paper,()=>{friendsOpen=addingFriend=false;removing=null;Draw();});
+        Label("Friends",-102,330,260,44,Paper,true);
         if(!Session.SignedIn){
             Label("Create an account to add friends and play together.",0,58,820,28,Mint);
             ActionButton("Create account",-147,-55,()=>{
@@ -115,7 +115,7 @@ public sealed partial class LocalDominoTable
             return;
         }
         var myCode=(string)directory?["code"];
-        if(myCode!=null)FriendButton("Copy  "+myCode,30,320,356,()=>{
+        if(myCode!=null)FriendButton("Copy  "+myCode,244,330,356,()=>{
             GUIUtility.systemCopyBuffer=myCode;friendNote="Your friend code was copied";Draw();
         });
         if(addingFriend){
