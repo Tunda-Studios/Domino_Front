@@ -77,6 +77,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     GameObject lastSelectedObj;
     TMP_InputField lastSelectedField;
     RectTransform lastSelectedRect;
+#if UNITY_ANDROID && !UNITY_EDITOR
+    AndroidJavaObject androidDecorView;
+    AndroidJavaObject androidVisibleRect;
+#endif
 
     // Convert safe pixels to centered canvas units even with a scaled camera canvas.
     Rect SafeCanvasRect()
@@ -1017,6 +1021,12 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 if (sfxClips[i]) Destroy(sfxClips[i]);
             sfxClips = null;
         }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        androidVisibleRect?.Dispose();
+        androidVisibleRect = null;
+        androidDecorView?.Dispose();
+        androidDecorView = null;
+#endif
     }
 
     TMP_InputField ActiveInputField()
@@ -1040,6 +1050,34 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         container.anchoredPosition = lastSafeArea.center + offset;
         if (container == root && feltRect && root.localScale.x > 0f)
             feltRect.anchoredPosition = -root.anchoredPosition / root.localScale.x;
+    }
+
+    float AndroidKeyboardHeight()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            if (androidDecorView == null)
+            {
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var window = activity?.Call<AndroidJavaObject>("getWindow"))
+                    androidDecorView = window?.Call<AndroidJavaObject>("getDecorView");
+            }
+            if (androidDecorView == null) return 0f;
+            if (androidVisibleRect == null)
+                androidVisibleRect = new AndroidJavaObject("android.graphics.Rect");
+            androidDecorView.Call("getWindowVisibleDisplayFrame", androidVisibleRect);
+            float kbHeight = Screen.height - androidVisibleRect.Get<int>("bottom");
+            return kbHeight > Screen.height * 0.12f ? kbHeight : 0f;
+        }
+        catch
+        {
+            return 0f;
+        }
+#else
+        return 0f;
+#endif
     }
 
     void UpdateKeyboardLayout(TMP_InputField field)
@@ -1082,7 +1120,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             float unshiftedRightX = rightX - appliedOffset.x;
             float unshiftedBottomY = bottomY - appliedOffset.y;
             float unshiftedTopY = topY - appliedOffset.y;
-            float maxLift = Mathf.Max(0f, (lastSafeArea.yMax - 20f) - unshiftedTopY);
+            float maxLift = Mathf.Max(0f, (lastSafeArea.yMax - 56f) - unshiftedTopY);
 
             if (isFloating)
             {
@@ -1100,7 +1138,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                     : full.yMax;
 
                 bool overlapsX = unshiftedRightX > (kbMinX - 20f) && unshiftedLeftX < (kbMaxX + 20f);
-                bool overlapsY = unshiftedTopY > (kbMinY - 24f) && unshiftedBottomY < (kbMaxY + 24f);
+                bool overlapsY = unshiftedTopY > (kbMinY - 24f) && unshiftedBottomY < (kbMaxY + 36f);
                 if (overlapsX && overlapsY)
                 {
                     float offsetX;
@@ -1123,7 +1161,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                     float offsetY = 0f;
                     if (stillOverlapsX)
                     {
-                        float neededY = (kbMaxY + 24f) - unshiftedBottomY;
+                        float neededY = (kbMaxY + 36f) - unshiftedBottomY;
                         offsetY = Mathf.Clamp(neededY, 0f, maxLift);
                     }
                     targetOffset = new Vector2(offsetX, offsetY);
@@ -1131,15 +1169,15 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
             else
             {
-                float keyboardHeight = kbArea.height;
+                float keyboardHeight = Mathf.Max(kbArea.height, AndroidKeyboardHeight());
                 if (keyboardHeight <= 0f)
-                    keyboardHeight = Screen.height * (Screen.width > Screen.height ? 0.50f : 0.36f);
+                    keyboardHeight = Screen.height * (Screen.width > Screen.height ? 0.60f : 0.42f);
 
                 float keyboardTopY = pixels.height > 0f
                     ? Mathf.Lerp(full.yMin, full.yMax, Mathf.InverseLerp(pixels.yMin, pixels.yMax, pixels.yMin + keyboardHeight))
                     : full.yMin;
 
-                float needed = (keyboardTopY + 28f) - unshiftedBottomY;
+                float needed = (keyboardTopY + 36f) - unshiftedBottomY;
                 targetOffset = new Vector2(0f, Mathf.Clamp(needed, 0f, maxLift));
             }
         }
