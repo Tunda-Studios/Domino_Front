@@ -776,7 +776,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             home=rooms=profileOpen=wardrobeOpen=deleteOpen=blockedOpen=statsOpen=false;
             friendsOpen=addingFriend=helpOpen=inboxOpen=dailyPopup=false;
             inboxRequest++;
-            showroom=placementShop=clothesShop=rubyShop=checkout=finishing=false;
+            showroom=wordShop=placementShop=clothesShop=rubyShop=checkout=finishing=false;
             editing=previewTheme=confirm=confirmPlacement=openDropdown=-1;
             activeModeTip=null;
             CloseChat();
@@ -821,8 +821,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             seatLooks[i]=multiplayer?players[(local+i)%seated]["character"]?.ToObject<int[]>():null;
             if(multiplayer){
                 themes[i]=Mathf.Clamp((int?)players[(local+i)%seated]["theme"]??0,0,DominoArt.Titles.Length-1);
-                seatEffects[i]=Mathf.Clamp((int?)players[(local+i)%seated]["effect"]??0,0,FxNames.Length-1);
-                seatPlacements[i]=Mathf.Clamp((int?)players[(local+i)%seated]["placement"]??0,0,PlacementNames.Length-1);
+                seatWords[i]=ValidStyle((int?)players[(local+i)%seated]["word"]??0,WordNames.Length);
+                seatEffects[i]=ValidStyle((int?)players[(local+i)%seated]["effect"]??0,FxNames.Length);
+                seatPlacements[i]=ValidStyle((int?)players[(local+i)%seated]["placement"]??0,PlacementNames.Length);
             }
         }
         if (waiting) {
@@ -886,7 +887,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         if(waiting || expired){Game=null;knockedSeat=-1;currentNudge=null;nudgeCooldownEnd=0;nudging=false;Draw();return;}
         deadline=state["turnDeadline"]==null?"":state["turnDeadline"].ToObject<System.DateTime>().ToLocalTime().ToString("MMM d HH:mm");
-        if(sameTurn && Game!=null) { Draw();return; }
+        if(sameTurn && Game!=null) { if(!finishing) Draw();return; }
         Game = new CutthroatMatch(state);
         roundPaid=(int?)state["lastReward"];
         winPaid=(int?)state["lastBonus"];
@@ -915,6 +916,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         else knockedSeat = -1;
         nextMove = Time.unscaledTime + (Game.IsTeams && lastSeat == 2 && lastPlacedTile ? 1.25f : .65f);
+        // Keep incoming moves during a shop preview. Its completion redraws the current game.
+        if(finishing && (showroom || placementShop)) return;
         if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !clothesShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
         else Draw();
     }
@@ -952,7 +955,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Session?.Dispose();
         Session=null;
         character=null;
-        equipped=0;
+        ResetStyles();
         unlocked=new[]{0,1,2,3,4};
         for (int i=0;i<4;i++) themes[i]=i;
         LoadThemes();
@@ -1688,6 +1691,11 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if (Game.Winner>=0 && Game.Count(Game.Winner)>0)
             {
                 var subLabel = Label("Blocked  /  Lowest pip total",resX,bar-25,Game.MatchOver ? 390 : 490,22,Mint);
+                if (Game.MatchOver) { subLabel.enableAutoSizing=true; subLabel.fontSizeMin=14; }
+            }
+            else if (Game.Winner>=0)
+            {
+                var subLabel = Label(WinningWord(Game.Winner),resX,bar-25,Game.MatchOver ? 390 : 490,22,Gold,true);
                 if (Game.MatchOver) { subLabel.enableAutoSizing=true; subLabel.fontSizeMin=14; }
             }
             if (Session!=null)

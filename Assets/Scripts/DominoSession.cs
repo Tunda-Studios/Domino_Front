@@ -50,6 +50,9 @@ public sealed class DominoSession : IDisposable
     public bool HighlightMoves => PlayerPrefs.GetInt(key+".highlightMoves",1)!=0;
     public void ToggleHighlights() => SavePreference(".highlightMoves",HighlightMoves?0:1);
     public bool ShowFinishers => PlayerPrefs.GetInt(key+".finishers",1)!=0;
+    // Old clients had one animation switch. Snapshot it before the first independent change.
+    public bool ShowPlacements => PlayerPrefs.GetInt(key+".placements",ShowFinishers?1:0)!=0;
+    public bool ShowTableAnimations => PlayerPrefs.GetInt(key+".tableAnimations",ShowFinishers?1:0)!=0;
     public bool DailyReminders => PlayerPrefs.GetInt(key+".reminders",1)!=0;
     public bool SoundEnabled => PlayerPrefs.GetInt(key+".sound",1)!=0;
 
@@ -66,18 +69,33 @@ public sealed class DominoSession : IDisposable
         if(prefs["avatar"]!=null) PlayerPrefs.SetInt(key+".avatar",Mathf.Clamp((int)prefs["avatar"],0,3));
         if(prefs["highlightMoves"]!=null) PlayerPrefs.SetInt(key+".highlightMoves",(bool)prefs["highlightMoves"]?1:0);
         if(prefs["showFinishers"]!=null) PlayerPrefs.SetInt(key+".finishers",(bool)prefs["showFinishers"]?1:0);
+        if(prefs["showPlacements"]!=null) PlayerPrefs.SetInt(key+".placements",(bool)prefs["showPlacements"]?1:0);
         if(prefs["dailyReminders"]!=null) PlayerPrefs.SetInt(key+".reminders",(bool)prefs["dailyReminders"]?1:0);
         if(prefs["soundEnabled"]!=null) PlayerPrefs.SetInt(key+".sound",(bool)prefs["soundEnabled"]?1:0);
         PlayerPrefs.Save();
     }
 
+    bool savingPreferences, preferencesDirty;
     async Task PushPreferences()
+    {
+        // Coalesce rapid toggles so an older full snapshot cannot arrive last.
+        if(savingPreferences){preferencesDirty=true;return;}
+        savingPreferences=true;
+        do {
+            preferencesDirty=false;
+            await PostPreferences();
+        } while(preferencesDirty && !disposed);
+        savingPreferences=false;
+    }
+
+    async Task PostPreferences()
     {
         try{
             var payload=new JObject{
                 ["avatar"]=Avatar,
                 ["highlightMoves"]=HighlightMoves,
                 ["showFinishers"]=ShowFinishers,
+                ["showPlacements"]=ShowPlacements,
                 ["dailyReminders"]=DailyReminders,
                 ["soundEnabled"]=SoundEnabled
             };
@@ -87,7 +105,18 @@ public sealed class DominoSession : IDisposable
     }
 
     public void ChooseAvatar(int index) => SavePreference(".avatar",Mathf.Clamp(index,0,3));
-    public void ToggleFinishers() => SavePreference(".finishers",ShowFinishers?0:1);
+    public void ToggleFinishers()
+    {
+        PlayerPrefs.SetInt(key+".placements",ShowPlacements?1:0);
+        PlayerPrefs.SetInt(key+".tableAnimations",ShowTableAnimations?1:0);
+        SavePreference(".finishers",ShowFinishers?0:1);
+    }
+    public void TogglePlacements() => SavePreference(".placements",ShowPlacements?0:1);
+    public void ToggleTableAnimations()
+    {
+        PlayerPrefs.SetInt(key+".tableAnimations",ShowTableAnimations?0:1);
+        PlayerPrefs.Save();
+    }
     public void ToggleReminders() => SavePreference(".reminders",DailyReminders?0:1);
     public void ToggleSound() => SavePreference(".sound",SoundEnabled?0:1);
 
@@ -262,12 +291,12 @@ public sealed class DominoSession : IDisposable
         }
     }
 
-    public async Task<JObject> Friends(string action,string code,string room)
+    public async Task<JObject> Friends(string action,string code,string room,string username=null)
     {
         if(!SignedIn)throw new InvalidOperationException("Sign in to use Friends.");
         using(var req=new HttpRequestMessage(action==null?HttpMethod.Get:HttpMethod.Post,endpoint+"/api/friends")){
             if(action!=null)req.Content=new StringContent(new JObject{
-                ["action"]=action,["code"]=code,["room"]=room
+                ["action"]=action,["code"]=code,["room"]=room,["username"]=username
             }.ToString(Formatting.None),Encoding.UTF8,"application/json");
             using(var res=await http.SendAsync(req)){
                 if((int)res.StatusCode==401)throw new InvalidOperationException("Sign in again to use Friends.");
@@ -427,7 +456,7 @@ public sealed class DominoSession : IDisposable
                     if (isPractice) Disconnect();
                     styleBuilder.Clear();
                     foreach(var player in state["players"])
-                        styleBuilder.Append(player["theme"]).Append('/').Append(player["effect"]).Append('/').Append(player["character"]).Append(';');
+                        styleBuilder.Append(player["theme"]).Append('/').Append(player["effect"]).Append('/').Append(player["placement"]).Append('/').Append(player["word"]).Append('/').Append(player["character"]).Append(';');
                     string styles = styleBuilder.ToString();
                     bool styleChange=styles!=lastStyles;
                     lastStyles=styles;

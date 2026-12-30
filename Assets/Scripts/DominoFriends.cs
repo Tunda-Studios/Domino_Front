@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 
 public sealed partial class LocalDominoTable
 {
-    bool friendsOpen, addingFriend, fetchingFriends, inviteAfterHost;
+    bool friendsOpen, addingFriend, fetchingFriends, inviteAfterHost, useFriendCode;
     readonly System.Collections.Generic.HashSet<string> selectedFriends = new System.Collections.Generic.HashSet<string>();
     readonly System.Collections.Generic.List<string> pendingInviteCodes = new System.Collections.Generic.List<string>();
     JObject directory;
@@ -24,7 +24,8 @@ public sealed partial class LocalDominoTable
         var source=Session;
         fetchingFriends=true;
         try {
-            var result=await source.Friends(action,code,room);
+            bool byName=action=="request" && !useFriendCode;
+            var result=await source.Friends(action,byName?null:code,room,byName?code:null);
             if(!this || source!=Session)return;
             bool changed=!JToken.DeepEquals(result,directory);
             if(changed)FriendNotice(directory,result);
@@ -119,14 +120,22 @@ public sealed partial class LocalDominoTable
             GUIUtility.systemCopyBuffer=myCode;friendNote="Your friend code was copied";Draw();
         });
         if(addingFriend){
-            var input=AccountField("Friend code",enteredCode,95);
-            input.characterLimit=12;
+            void SelectLookup(bool byCode){
+                if(fetchingFriends || useFriendCode==byCode)return;
+                useFriendCode=byCode;
+                enteredCode="";
+                friendNote=null;
+                Draw();
+            }
+            FriendButton("Username",-155,235,286,()=>SelectLookup(false),!useFriendCode);
+            FriendButton("Friend code",155,235,286,()=>SelectLookup(true),useFriendCode);
+            var input=AccountField(useFriendCode?"Friend code":"Username (any capitalization)",enteredCode,95);
             input.onValueChanged.AddListener(value=>enteredCode=value);
             FriendButton("Paste",-219,-5,175,()=>{enteredCode=(GUIUtility.systemCopyBuffer??"").Trim();Draw();});
             FriendButton("Send request",118,-5,350,()=>FetchFriends("request",enteredCode),true);
             FriendButton("Cancel",0,-125,200,()=>{addingFriend=false;friendNote=null;Draw();});
         } else {
-            FriendButton("Add friend",-295,227,231,()=>{addingFriend=true;friendNote=null;Draw();},true);
+            FriendButton("Add friend",-295,227,231,()=>{addingFriend=true;useFriendCode=false;enteredCode="";friendNote=null;Draw();},true);
             FriendButton("Refresh",-66,227,178,()=>{friendNote=null;FetchFriends();Draw();});
             var group=(string)directory?["group"];
             if(waiting || group!=null)FriendButton(waiting?"To room   "+seated+"/"+capacity:"Return to group",225,227,348,()=>{
@@ -164,7 +173,7 @@ public sealed partial class LocalDominoTable
             if((friendPage+1)*4<count)FriendButton("Next",295,-305,198,()=>{friendPage++;Draw();});
             if(count>4)Label("Page "+(friendPage+1)+" / "+((count+3)/4),0,-305,280,21,Mint);
         }
-        Label(friendNote??(waiting?"Invite friends, then return to the room to start.":"Join a friend’s open table or start a four-player group."),
+        Label(friendNote??(addingFriend?(useFriendCode?"Enter the 12-character code.":"Enter the complete username. Capitalization does not matter."):waiting?"Invite friends, then return to the room to start.":"Join a friend’s open table or start a four-player group."),
             0,-222,854,21,Gold);
     }
 

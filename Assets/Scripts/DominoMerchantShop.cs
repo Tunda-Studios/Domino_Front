@@ -34,7 +34,7 @@ public sealed partial class LocalDominoTable
             Box("Shop sign",x,sign,418,96,Brass);
             Box("Inlay",x,sign,410,88,Oak);
             Label("Nia's Domino Shop",x,sign+15,400,34,Paper,true);
-            var sub=Label("TILES / PLACEMENTS / FINISHERS / CLOTHES",x,sign-21,395,14,Gold,true);
+            var sub=Label("TILES / PLACEMENTS / FINISHERS / WORDS / CLOTHES",x,sign-21,395,14,Gold,true);
             sub.enableAutoSizing=true;
             sub.fontSizeMin=9;
 
@@ -51,16 +51,18 @@ public sealed partial class LocalDominoTable
         else
         {
 #if DOMINO_RUBIES
-            Tab("Tiles",-376,80,!placementShop && !showroom && !clothesShop && !rubyShop,0);
-            Tab("Placements",-275,110,placementShop && !rubyShop,1);
-            Tab("Finishers",-165,98,showroom && !placementShop && !rubyShop,2);
-            Tab("Clothes",-65,90,clothesShop && !rubyShop,3);
-            Tab("Rubies",24,76,rubyShop,4,new Color32(116,26,56,255));
+            Tab("Tiles",-389,62,!placementShop && !showroom && !clothesShop && !rubyShop,0);
+            Tab("Placements",-304,98,placementShop && !rubyShop,1);
+            Tab("Finishers",-210,82,showroom && !wordShop && !rubyShop,2);
+            Tab("Words",-132,66,showroom && wordShop && !rubyShop,5);
+            Tab("Clothes",-58,74,clothesShop && !rubyShop,3);
+            Tab("Rubies",19,70,rubyShop,4,new Color32(116,26,56,255));
 #else
-            Tab("Tiles",-346,128,!placementShop && !showroom && !clothesShop,0);
-            Tab("Placements",-196,160,placementShop,1);
-            Tab("Finishers",-36,148,showroom,2);
-            Tab("Clothes",122,152,clothesShop,3);
+            Tab("Tiles",-369,102,!placementShop && !showroom && !clothesShop,0);
+            Tab("Placements",-235,150,placementShop,1);
+            Tab("Finishers",-84,138,showroom && !wordShop,2);
+            Tab("Words",48,112,showroom && wordShop,5);
+            Tab("Clothes",172,122,clothesShop,3);
 #endif
         }
 #if DOMINO_RUBIES
@@ -73,6 +75,7 @@ public sealed partial class LocalDominoTable
         if (confirm>=0 || confirmPlacement>=0) PurchaseReview();
 #endif
         else if (placementShop) ShowPlacements();
+        else if (showroom && wordShop) ShowWords();
         else if (showroom) ShowFx();
         else if (clothesShop) ShowClothes();
         else ThemeMenu();
@@ -113,9 +116,9 @@ public sealed partial class LocalDominoTable
     {
         if (loading || savingLook) return;
 #if !DOMINO_RUBIES
-        if (tab<0 || tab>3) return;
+        if (tab<0 || tab>5 || tab==4) return;
 #else
-        if (tab<0 || tab>4) return;
+        if (tab<0 || tab>5) return;
 #endif
         if (editing>=0 && Session==null)
         {
@@ -123,7 +126,8 @@ public sealed partial class LocalDominoTable
             PlayerPrefs.Save();
         }
         placementShop=tab==1;
-        showroom=tab==2;
+        wordShop=tab==5;
+        showroom=tab==2 || wordShop;
         clothesShop=tab==3;
 #if DOMINO_RUBIES
         rubyShop=tab==4;
@@ -200,14 +204,15 @@ public sealed partial class LocalDominoTable
         bool isPlacement=confirmPlacement>=0;
         int id=isPlacement ? confirmPlacement : confirm;
         bool theme=!isPlacement && editing>=0;
+        bool isWord=showroom && wordShop && !isPlacement && !theme;
 #if DOMINO_RUBIES
-        bool premium=(isPlacement ? PlacementCurrency(id) : theme ? (string)sets[id]["currency"] : Currency(id))=="Rubies";
+        bool premium=!isWord && (isPlacement ? PlacementCurrency(id) : theme ? (string)sets[id]["currency"] : Currency(id))=="Rubies";
         string currency=premium ? "Rubies" : "Coins";
 #else
         const string currency="Coins";
 #endif
-        string item=isPlacement ? PlacementNames[id] : theme ? DominoArt.Titles[id] : FxNames[id];
-        int price=isPlacement ? (id<placementPrices.Length ? placementPrices[id] : 0) :
+        string item=isWord ? WordNames[id] : isPlacement ? PlacementNames[id] : theme ? DominoArt.Titles[id] : FxNames[id];
+        int price=isWord ? (int)words[id]["price"] : isPlacement ? (id<placementPrices.Length ? placementPrices[id] : 0) :
             theme ? (id<themePrices.Length ? themePrices[id] : 0) :
             (id<prices.Length ? prices[id] : 0);
 #if DOMINO_RUBIES
@@ -218,7 +223,13 @@ public sealed partial class LocalDominoTable
         int remaining=balance-price;
         Label("Review purchase",0,179,800,38,Paper,true);
         Box("Item tray",-221,-26,356,306,Velvet);
-        if (theme)
+        if (isWord)
+        {
+            Box("Winning word", -221, 14, 328, 96, Dark);
+            var title=Label(item,-221,14,308,44,Gold,true);
+            title.enableAutoSizing=true;
+        }
+        else if (theme)
         {
             for (int i=0;i<3;i++)
             {
@@ -251,8 +262,8 @@ public sealed partial class LocalDominoTable
             var face=Box("Tile",-221,14,62,124,Color.white,art.Face(id>=SuperSlamId ? 6 : 4,id>=SuperSlamId ? 6 : 4,themes[0]));
             if (id>=SuperSlamId) face.rectTransform.localRotation=Quaternion.Euler(0,0,id==SuperSlamId ? -18 : 14);
         }
-        Label(item,-221,-103,350,30,Paper,true).enableAutoSizing=true;
-        Label(theme ? "Domino tile set" : isPlacement ? "Card placement (every play)" : "Winning slam finisher",-221,-141,340,21,Mint);
+        if(!isWord) Label(item,-221,-103,350,30,Paper,true).enableAutoSizing=true;
+        Label(isWord ? "Finisher word" : theme ? "Domino tile set" : isPlacement ? "Placement (regular moves)" : "Winning slam finisher",-221,-141,340,21,Mint);
         Box("Receipt",183,-26,413,306,Paper);
         Label("Your balance",183,86,390,23,Oak,true);
         Label(balance+" "+currency,183,47,388,31,Dark,true);
@@ -270,7 +281,7 @@ public sealed partial class LocalDominoTable
         if (remaining>=0)
             ActionButton("Confirm buy",150,-289,()=>{
                 if (loading || !walletReady || Session==null) return;
-                Wallet(isPlacement ? "buyPlacement" : theme ? "buyTheme" : "buy",id);
+                Wallet(isWord ? "buyWord" : isPlacement ? "buyPlacement" : theme ? "buyTheme" : "buy",id);
             });
 #if DOMINO_RUBIES
         else if (premium)

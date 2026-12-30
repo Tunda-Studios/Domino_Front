@@ -47,7 +47,7 @@ public sealed partial class LocalDominoTable
         Box("Account panel",0,0,734,774,Dark);
         Label(Application.productName,0,336,640,22,Gold,true);
         Label(registering?"Create account":"Sign in",0,276,630,44,Paper,true);
-        if(registering) AccountField("Display name",alias,165).onValueChanged.AddListener(value=>alias=value);
+        if(registering) AccountField("Unique username  /  2-16 characters",alias,165).onValueChanged.AddListener(value=>alias=value);
         AccountField("Email",address,registering?51:120,false,TMP_InputField.ContentType.EmailAddress).onValueChanged.AddListener(value=>address=value);
         passwordInput=AccountField(registering?"Password  /  12 or more characters":"Password","",registering?-63:-1,true);
         if(!registering) RecoveryLink("Forgot password?",0,true);
@@ -146,12 +146,12 @@ public sealed partial class LocalDominoTable
         CloseCheckout();
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
-        walletVersion++; walletReady=loading=false;sets=effects=null;
+        walletVersion++; walletReady=loading=false;sets=null;ResetStyles();
         expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
         confirm=confirmPlacement=editing=previewTheme=openDropdown=-1;
-        coins=equipped=equippedPlacement=0;
+        coins=0;
         for(int i=0;i<4;i++) themes[i]=i;
         address=alias="";
         registering=false;
@@ -165,12 +165,12 @@ public sealed partial class LocalDominoTable
         CloseCheckout();
         Session.Dispose();
         Game=null; roomId=null; selected=null; roomHint=null;
-        walletVersion++; walletReady=loading=false; sets=effects=null;
+        walletVersion++; walletReady=loading=false; sets=null;ResetStyles();
         expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=profileOpen=friendsOpen=inboxOpen=helpOpen=deleteOpen=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
         confirm=confirmPlacement=editing=previewTheme=openDropdown=-1;
-        coins=equipped=equippedPlacement=0;
+        coins=0;
         for(int i=0;i<4;i++) themes[i]=i;
         BeginAccount();
         registering=true;

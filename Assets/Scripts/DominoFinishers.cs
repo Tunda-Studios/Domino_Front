@@ -8,6 +8,20 @@ public sealed partial class LocalDominoTable
     static readonly string[] FxSubtitles = {"Sky dive","Lightning strike","Comet drop","Table break","Raise the Roof"};
     static readonly string[] PlacementNames = {"Classic","Gold Spark","Voltage Arc","Meteor Pop"};
     static readonly string[] PlacementSubtitles = {"Clean wood clack","Golden burst","Electric crackle","Fiery flare"};
+    // Player data selects an approved phrase by ID. Never render network text as a shout.
+    static readonly string[] WordNames={"Dominos","Bomboclat!","Rasssss!"};
+    readonly int[] seatWords=new int[4];
+    bool[] ownedWords={true,false,false};
+    Newtonsoft.Json.Linq.JArray words;
+    int equippedWord;
+    bool wordShop;
+
+    string WinningWord(int seat)
+    {
+        int id=multiplayer ? seatWords[seat] : seat==0 ? equippedWord : 0;
+        return WordNames[ValidStyle(id,WordNames.Length)];
+    }
+
     bool finishing, showroom, placementShop, capturingPlacement;
     int landingIndex, equipped, equippedPlacement, confirmPlacement=-1;
     int[] placementPrices=new int[PlacementNames.Length];
@@ -56,29 +70,65 @@ public sealed partial class LocalDominoTable
         return layout;
     }
 
+    static int ValidStyle(int value,int count) => value>=0 && value<count ? value : 0;
+
+    static int ReadStyle(Newtonsoft.Json.Linq.JObject state,string inventory,string selection,int count,out bool[] ownership)
+    {
+        ownership=new bool[count];
+        ownership[0]=true;
+        if(state[inventory] is Newtonsoft.Json.Linq.JArray ids)
+            foreach(var item in ids)
+                if(item.Type==Newtonsoft.Json.Linq.JTokenType.Integer)
+                    ownership[ValidStyle((int)item,count)]=true;
+        int id=ValidStyle((int?)state[selection]??0,count);
+        return ownership[id] ? id : 0;
+    }
+
+    void ResetStyles()
+    {
+        equipped=equippedPlacement=equippedWord=0;
+        wordShop=false;
+        words=null;
+        ownedWords=new bool[WordNames.Length];
+        ownedWords[0]=true;
+        System.Array.Clear(seatWords,0,seatWords.Length);
+        effects=placements=null;
+        owned=new bool[FxNames.Length];
+        ownedPlacements=new bool[PlacementNames.Length];
+        owned[0]=ownedPlacements[0]=true;
+        System.Array.Clear(seatEffects,0,seatEffects.Length);
+        System.Array.Clear(seatPlacements,0,seatPlacements.Length);
+    }
+
+    // Winning tiles never fall through to a placement, even with finishers disabled.
+    static (bool slam,bool burst) MoveEffects(bool winning,bool finishers,bool placements)
+        => (winning && finishers,!winning && placements);
+
     void FinishOrDraw(bool left,bool placed)
     {
-        if(!Animations || !placed || Game.Board.Count==0 || gameSettings || chatPanel || home || friendsOpen || error!=null){
+        if(!placed || Game.Board.Count==0 || gameSettings || chatPanel || home || friendsOpen || error!=null){
             Draw();
             return;
         }
         landingIndex=left?0:Game.Board.Count-1;
         int seat=int.Parse(Game.Board[landingIndex].ownerId);
         winningSeat=seat;
-        int style=seat==0?equipped:multiplayer?seatEffects[seat]:0;
-        finishing=placed && Game.Finished && Game.Winner==seat && Game.Count(seat)==0;
-        capturingPlacement=placed && !finishing;
+        bool winning=Game.Finished && Game.Winner==seat && Game.Count(seat)==0;
+        var move=MoveEffects(winning,FinishersOn,PlacementsOn);
+        bool partnerHighlight=!move.slam && Game.IsTeams && seat==2;
+        finishing=move.slam;
+        capturingPlacement=move.burst || partnerHighlight;
         landingFace=null;
         Draw();
         capturingPlacement=false;
         if(!finishing || !landingFace){
             finishing=false;
             if(placed) PlaySfx(Game.Finished && (Game.Winner==0 || (Game.IsTeams && Game.Winner==2)) ? DominoSfxKind.Win : DominoSfxKind.Place);
-            if(placed && landingFace!=null){
-                int pStyle=seat==0?equippedPlacement:multiplayer?seatPlacements[seat]:0;
-                if(pStyle>0 && pStyle<=3) StartCoroutine(PlacementBurst(landingFace.rectTransform,pStyle-1));
+            if(move.burst && landingFace!=null){
+                int pStyle=multiplayer ? seatPlacements[seat] : seat==0 ? equippedPlacement : 0;
+                if(pStyle>0) StartCoroutine(PlacementBurst(landingFace.rectTransform,pStyle-1));
             }
-            if(placed && Game.IsTeams && seat==2 && landingFace!=null && landingIndex>=0 && landingIndex<Game.Board.Count)
+            if(partnerHighlight && placed && landingFace!=null && landingIndex>=0 && landingIndex<Game.Board.Count)
                 StartCoroutine(PartnerPlayHighlight(landingFace.rectTransform,Game.Board[landingIndex]));
             landingFace=null;
             if(ShouldPlayBlockReveal()){
@@ -88,7 +138,8 @@ public sealed partial class LocalDominoTable
             return;
         }
         PlaySfx(seat==0 ? DominoSfxKind.Win : DominoSfxKind.Slam);
-        StartCoroutine(Slam(style,seat==0?"DOMINO!":Names[seat].ToUpperInvariant()+"  WINS"));
+        int style=multiplayer ? seatEffects[seat] : seat==0 ? equipped : 0;
+        StartCoroutine(Slam(style,WinningWord(seat)));
     }
 
     IEnumerator PartnerPlayHighlight(RectTransform tile,Domino played)
@@ -100,17 +151,15 @@ public sealed partial class LocalDominoTable
         var prevCounter=counter;
         counter=null;
         var halo=Box("PartnerHalo",pos.x,pos.y,haloSize,haloSize,new Color(Mint.r,Mint.g,Mint.b,0f),art.Glow);
-        if(halo) halo.transform.SetSiblingIndex(tile.GetSiblingIndex());
+        halo.transform.SetSiblingIndex(tile.GetSiblingIndex());
         float badgeY=h*.5f-246f;
         var callout=Node("PartnerCallout",0,badgeY,340,42);
         counter=callout;
         var rim=Box("PartnerCalloutRim",0,0,344,44,Gold);
         var bg=Box("PartnerCalloutBg",0,0,338,38,Dark);
         var txt=Label("PARTNER PLAYED "+played.left+" | "+played.right,0,0,324,20,Mint,true);
-        if(txt){
-            txt.enableAutoSizing=true;
-            txt.fontSizeMin=13;
-        }
+        txt.enableAutoSizing=true;
+        txt.fontSizeMin=13;
         counter=prevCounter;
         const float dur=.95f;
         for(float clock=0;clock<dur;clock+=Time.deltaTime){
@@ -213,7 +262,7 @@ public sealed partial class LocalDominoTable
         if(this && stage==root) Draw();
     }
 
-    void Preview(int style)
+    void Preview(int style,int word)
     {
         if(finishing)return;
         finishing=true;
@@ -226,7 +275,7 @@ public sealed partial class LocalDominoTable
         }
         landingFace=Box("Preview tile",245.5f,-72,86,172,Color.white,art.Face(4,4,themes[0]));
         chainFaces.Add(landingFace);
-        StartCoroutine(Slam(style,"DOMINO!"));
+        StartCoroutine(Slam(style,WordNames[ValidStyle(word,WordNames.Length)]));
     }
 
     IEnumerator Slam(int style,string headline)
@@ -303,7 +352,7 @@ public sealed partial class LocalDominoTable
     readonly int[] savedSeats={0,1,2,3};
     int coins, reward, bonus, confirm=-1, walletVersion;
     int[] prices=new int[FxNames.Length];
-    bool[] owned={true,false,false,true,true};
+    bool[] owned={true,false,false,false,false};
     bool loading, walletReady;
     string notice;
     // Restore com.unity.purchasing 5.6.2 before enabling DOMINO_RUBIES.
@@ -424,8 +473,8 @@ public sealed partial class LocalDominoTable
         if ((home || showroom || placementShop || clothesShop || editing>=0 || rubyShop) && !finishing) Draw();
         try
         {
-            var quote=action=="buyPlacement"?placements?[id]:action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
-            if ((action=="buyPlacement" || action=="buyTheme" || action=="buy") &&
+            var quote=action=="buyWord"?words?[id]:action=="buyPlacement"?placements?[id]:action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
+            if ((action=="buyWord" || action=="buyPlacement" || action=="buyTheme" || action=="buy") &&
                 !CanOffer((string)quote?["currency"])) throw new System.InvalidOperationException();
             var state=await source.Finishers(action,id,action=="themes"?practiceSeats:null,quote as Newtonsoft.Json.Linq.JObject);
             if (!this || source!=Session || request!=walletVersion) return;
@@ -505,20 +554,16 @@ public sealed partial class LocalDominoTable
             prices=state["prices"].ToObject<int[]>();
             reward=(int)state["roundReward"];
             bonus=(int)state["winBonus"];
-            equipped=(int)state["equipped"];
-            owned=new bool[FxNames.Length];
-            foreach (int item in state["owned"].ToObject<int[]>()) owned[item]=true;
+            equipped=ReadStyle(state,"owned","equipped",FxNames.Length,out owned);
             var pPrices=state["placementPrices"]?.ToObject<int[]>();
             if (pPrices!=null && pPrices.Length>0) placementPrices=pPrices;
             else if (placements!=null) {
                 placementPrices=new int[PlacementNames.Length];
                 for(int i=0;i<placements.Count && i<placementPrices.Length;i++) placementPrices[i]=(int?)placements[i]["price"]??0;
             }
-            equippedPlacement=Mathf.Clamp((int?)state["equippedPlacement"]??0,0,PlacementNames.Length-1);
-            ownedPlacements=new bool[PlacementNames.Length];
-            ownedPlacements[0]=true;
-            var ownedP=state["ownedPlacements"]?.ToObject<int[]>();
-            if (ownedP!=null) foreach (int item in ownedP) if (item>=0 && item<ownedPlacements.Length) ownedPlacements[item]=true;
+            equippedPlacement=ReadStyle(state,"ownedPlacements","equippedPlacement",PlacementNames.Length,out ownedPlacements);
+            words=catalog?["words"] as Newtonsoft.Json.Linq.JArray;
+            equippedWord=ReadStyle(state,"ownedWords","equippedWord",WordNames.Length,out ownedWords);
             walletReady=true;
 #if DOMINO_RUBIES
             ConfigureStore(state);
@@ -531,6 +576,8 @@ public sealed partial class LocalDominoTable
             }
             else if(action=="themes") notice="Tiles saved to your profile.";
             else if(action=="daily") notice=null;
+            else if(action=="buyWord" || action=="equipWord")
+                notice=equippedWord==id ? WordNames[id]+" equipped" : "Word not equipped. Refresh the shop.";
             else if(action=="buyPlacement" || action=="equipPlacement") notice=PlacementNames[id]+" placement equipped";
             else if(action!=null) notice=FxNames[id]+" finisher equipped";
         }
@@ -559,13 +606,66 @@ public sealed partial class LocalDominoTable
         if (loading || Session==null || !walletReady || equipped==id) return;
         if (owned[id]) { Wallet("equip",id); return; }
         notice=null;
+        confirmPlacement=-1;
         confirm=id;
         Draw();
     }
 
+    void WordAction(int id)
+    {
+        if(loading || Session==null || !walletReady || id==equippedWord || !WordAvailable(id)) return;
+        if(ownedWords[id]) { Wallet("equipWord",id);return; }
+        notice=null;
+        confirmPlacement=-1;
+        confirm=id;
+        Draw();
+    }
+
+    bool WordAvailable(int id)
+    {
+        if(words==null || id<0 || id>=WordNames.Length || id>=words.Count) return false;
+        var item=words[id] as Newtonsoft.Json.Linq.JObject;
+        return (bool?)item?["enabled"]==true && (string)item["name"]==WordNames[id] &&
+            (ownedWords[id] || ((string)item["currency"]=="Coins" && (int?)item["price"]>0));
+    }
+
+    void ShowWords()
+    {
+        Label("Choose the words shown when you play your winning tile.",0,207,840,21,Mint);
+        for(int i=0;i<WordNames.Length;i++)
+        {
+            int id=i;
+            float x=(i-1)*276;
+            bool available=WordAvailable(id);
+            if(id!=0 && Session!=null && walletReady && !available) continue;
+            bool active=id==equippedWord;
+            Box("Word card "+id,x,0,260,290,Velvet);
+            var title=Label(WordNames[id],x,89,246,35,Gold,true);
+            title.enableAutoSizing=true;
+            title.fontSizeMin=20;
+            Label(id==0 ? "Free" : ownedWords[id] ? "Owned" : "Finisher word",x,42,230,19,Mint);
+            HomeButton("Preview",x,-17,222,Mint,Dark,()=>Preview(equipped,id));
+            bool canAct=available && !active && Session!=null && walletReady && !loading;
+            string caption=active ? "Equipped" : Session==null ? "Preview only" :
+                !walletReady || loading ? "..." : ownedWords[id] ? "Equip" : "Buy  "+words[id]["price"]+" Coins";
+            var button=Box("Select word "+id,x,-94,222,58,canAct ? Gold : Dark);
+            if(canAct) Click(button,()=>WordAction(id));
+            var label=Label(caption,x,-94,210,22,canAct ? Dark : Mint,true);
+            label.enableAutoSizing=true;
+        }
+        Label(notice??"Your animation and placement stay the same.",0,-203,820,20,Mint);
+        ActionButton(home?"< Back":"To table",0,-289,()=>{
+            showroom=wordShop=false;
+            confirm=confirmPlacement=-1;
+            notice=null;
+            nextMove=Time.unscaledTime+.7f;
+            Draw();
+        });
+    }
+
     void ShowPlacements()
     {
-        Label("Plays on every domino you place on the table",0,214,840,21,Mint);
+        Label("Plays on regular moves. Winning tiles use your finisher.",0,214,840,21,Mint);
         var offers=new System.Collections.Generic.List<int>();
         for(int i=0;i<PlacementNames.Length;i++)
             if (Visible(placements,i)) offers.Add(i);
@@ -671,7 +771,7 @@ public sealed partial class LocalDominoTable
                 var face=Box("Preview face "+i,x,cy+36,38,76,Color.white,art.Face(6,6,themes[0]));
                 face.rectTransform.localRotation=Quaternion.Euler(0,0,i==SuperSlamId ? -22 : 18);
             }
-            HomeButton("Preview",x,cy-52,220,color,Dark,()=>Preview(id));
+            HomeButton("Preview",x,cy-52,220,color,Dark,()=>Preview(id,equippedWord));
             bool canAct=Session!=null && walletReady && !loading && equipped!=i;
             int price=i<prices.Length ? prices[i] : 0;
             string text=i==equipped ? "Equipped" : Session==null ? "Preview only" :

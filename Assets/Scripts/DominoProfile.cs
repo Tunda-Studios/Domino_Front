@@ -11,7 +11,16 @@ public sealed partial class LocalDominoTable
     Newtonsoft.Json.Linq.JArray blockedList;
     TMP_InputField deletePasswordInput;
     bool Highlights => Session?.HighlightMoves ?? PlayerPrefs.GetInt("Offline.highlightMoves",1)!=0;
-    bool Animations => Session?.ShowFinishers ?? PlayerPrefs.GetInt("Offline.finishers",1)!=0;
+    bool FinishersOn => Session?.ShowFinishers ?? PlayerPrefs.GetInt("Offline.finishers",1)!=0;
+    bool PlacementsOn => Session?.ShowPlacements ?? PlayerPrefs.GetInt("Offline.placements",FinishersOn?1:0)!=0;
+    bool Animations => Session?.ShowTableAnimations ?? PlayerPrefs.GetInt("Offline.tableAnimations",FinishersOn?1:0)!=0;
+
+    void AnimationButton(string title,float x,float y,bool enabled,System.Action toggle)
+    {
+        var button=Box(title+" toggle",x,y,248,56,enabled?Mint:Velvet);
+        Click(button,()=>{toggle();Draw();});
+        Label(title+(enabled?" On":" Off"),x,y,240,21,enabled?Dark:Paper,true);
+    }
 
     void GameplayRows(float y)
     {
@@ -19,9 +28,22 @@ public sealed partial class LocalDominoTable
             if(Session!=null)Session.ToggleHighlights();
             else {PlayerPrefs.SetInt("Offline.highlightMoves",Highlights?0:1);PlayerPrefs.Save();}
         });
-        PreferenceRow("Tile animations",y-62,Animations,()=>{
+        AnimationButton("Placements",-256,y-62,PlacementsOn,()=>{
+            if(Session!=null)Session.TogglePlacements();
+            else {PlayerPrefs.SetInt("Offline.placements",PlacementsOn?0:1);PlayerPrefs.Save();}
+        });
+        AnimationButton("Finishers",0,y-62,FinishersOn,()=>{
             if(Session!=null)Session.ToggleFinishers();
-            else {PlayerPrefs.SetInt("Offline.finishers",Animations?0:1);PlayerPrefs.Save();}
+            else {
+                PlayerPrefs.SetInt("Offline.placements",PlacementsOn?1:0);
+                PlayerPrefs.SetInt("Offline.tableAnimations",Animations?1:0);
+                PlayerPrefs.SetInt("Offline.finishers",FinishersOn?0:1);
+                PlayerPrefs.Save();
+            }
+        });
+        AnimationButton("Deal & reveal",256,y-62,Animations,()=>{
+            if(Session!=null)Session.ToggleTableAnimations();
+            else {PlayerPrefs.SetInt("Offline.tableAnimations",Animations?0:1);PlayerPrefs.Save();}
         });
         PreferenceRow("Sound effects",y-124,SoundOn,()=>{
             if(Session!=null)Session.ToggleSound();
@@ -207,12 +229,12 @@ public sealed partial class LocalDominoTable
             CloseCheckout();
             Session.Dispose();
             Game=null;roomId=null;selected=null;roomHint=null;
-            walletVersion++;walletReady=loading=false;sets=effects=null;
+            walletVersion++;walletReady=loading=false;sets=null;ResetStyles();
             expired=waiting=rooms=multiplayer=showroom=placementShop=clothesShop=rubyShop=false;
             selectedFriends.Clear();pendingInviteCodes.Clear();
             waitingKnownNames.Clear();waitingPrevSeated=0;
             confirm=confirmPlacement=editing=previewTheme=openDropdown=-1;
-            coins=equipped=equippedPlacement=0;
+            coins=0;
             for(int i=0;i<4;i++)themes[i]=i;
             address=alias="";
             registering=false;
