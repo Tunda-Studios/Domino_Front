@@ -136,7 +136,7 @@ jobs:
   archive-and-submit:
     name: Archive IPA and upload to App Store Connect
     needs: build-xcode
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: Domino
 
     steps:
@@ -146,7 +146,7 @@ jobs:
           name: dominos-ios-xcode-${{ needs.build-xcode.outputs.number }}
           path: ios-build
 
-      - name: Select Xcode 26+
+      - name: Select Xcode 27+
         run: |
           BEST_XCODE="$(python3 - <<'PY'
           import glob, plistlib, re, os
@@ -160,7 +160,7 @@ jobs:
               except Exception:
                   continue
               parts = [int(x) for x in re.findall(r"\d+", ver)]
-              if parts and parts[0] >= 26:
+              if parts and parts[0] >= 27:
                   cand = (tuple(parts), app)
                   if best is None or cand[0] > best[0]:
                       best = cand
@@ -168,7 +168,7 @@ jobs:
           PY
           )"
           if [ -z "$BEST_XCODE" ]; then
-            echo "::error::No Xcode 26+ installation found in /Applications:"
+            echo "::error::No Xcode 27+ installation found in /Applications:"
             ls -ld /Applications/Xcode*.app || true
             exit 1
           fi
