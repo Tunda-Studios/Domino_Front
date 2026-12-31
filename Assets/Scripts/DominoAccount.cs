@@ -154,6 +154,7 @@ public sealed partial class LocalDominoTable
                 Debug.Log("[Domino Auth] Session received. Opening table.");
 #endif
                 EnterTable();
+                RequestPushRegistration();
             }
             else {
                 registering=false;
@@ -228,6 +229,7 @@ public sealed partial class LocalDominoTable
         schedule=null;
         resetTime=0;
         accountMessage=error=null;
+        registeredPushUser=null;
         showPassword=false;
         stoppingQueue=false;
         Session=new DominoSession(gameEndpoint,ApplyServer,TableRequestFailed);

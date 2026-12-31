@@ -44,6 +44,7 @@ public sealed class DominoSession : IDisposable
     public string LegalUrl(string path) => endpoint+path;
     readonly string endpoint;
     string key, user, authToken, lastStyles;
+    public string User => user;
     public string DisplayName {get; private set;}
     public JArray Recaps {get; private set;}=new JArray();
     public int Avatar => Mathf.Clamp(PlayerPrefs.GetInt(key+".avatar"),0,3);

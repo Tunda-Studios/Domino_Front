@@ -158,6 +158,27 @@ public static class MobileStoreSetup
         plist.ReadFromFile(plistPath);
         plist.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);
         plist.WriteToFile(plistPath);
+
+        string projPath = PBXProject.GetPBXProjectPath(pathToBuiltProject);
+        var proj = new PBXProject();
+        proj.ReadFromFile(projPath);
+        string mainTargetGuid = proj.GetUnityMainTargetGuid();
+        string frameworkTargetGuid = proj.GetUnityFrameworkTargetGuid();
+        if (!string.IsNullOrEmpty(frameworkTargetGuid))
+        {
+            proj.AddFrameworkToProject(frameworkTargetGuid, "UserNotifications.framework", false);
+        }
+        string entitlementsFileName = "Domino.entitlements";
+        string existingEntitlements = proj.GetBuildPropertyForAnyConfig(mainTargetGuid, "CODE_SIGN_ENTITLEMENTS");
+        if (!string.IsNullOrEmpty(existingEntitlements))
+        {
+            entitlementsFileName = existingEntitlements.Trim().Trim('"');
+        }
+        proj.WriteToFile(projPath);
+
+        var capabilities = new ProjectCapabilityManager(projPath, entitlementsFileName, targetGuid: mainTargetGuid);
+        capabilities.AddPushNotifications(EditorUserBuildSettings.development);
+        capabilities.WriteToFile();
     }
 #endif
 }

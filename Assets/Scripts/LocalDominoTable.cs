@@ -1235,6 +1235,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         if(accountScreen || submitting || HasRecap || confirmOfflineEnd || (Session==null && Game==null))return;
         FriendsTick();
+        PollPushToken();
         if(home){
             if(!loading && !showroom && !placementShop && !clothesShop && !rubyShop && editing<0 && resetTime>0 && Time.realtimeSinceStartupAsDouble>=resetTime){
                 resetTime=0;Wallet();
