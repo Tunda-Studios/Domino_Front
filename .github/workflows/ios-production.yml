@@ -287,11 +287,31 @@ jobs:
           objects = project["objects"]
           app, = [obj for obj in objects.values() if obj.get("isa") == "PBXNativeTarget"
                   and obj.get("name") == "Unity-iPhone" and obj.get("productType") == "com.apple.product-type.application"]
+          has_push = "aps-environment" in profile.get("Entitlements", {})
+          if not has_push:
+              for obj in objects.values():
+                  if obj.get("isa") == "PBXProject":
+                      for attrs in obj.get("attributes", {}).get("TargetAttributes", {}).values():
+                          attrs.get("SystemCapabilities", {}).pop("com.apple.Push", None)
           for config in objects[app["buildConfigurationList"]]["buildConfigurations"]:
               settings = objects[config]["buildSettings"]
               for key in list(settings):
                   if key.split("[")[0] in {"CODE_SIGN_IDENTITY", "PROVISIONING_PROFILE", "PROVISIONING_PROFILE_SPECIFIER"}:
                       del settings[key]
+              if not has_push:
+                  ent = settings.get("CODE_SIGN_ENTITLEMENTS")
+                  if ent:
+                      ent_path = path.parent.parent / ent
+                      if ent_path.is_file():
+                          ent_plist = plistlib.loads(ent_path.read_bytes())
+                          ent_plist.pop("aps-environment", None)
+                          if ent_plist:
+                              ent_path.write_bytes(plistlib.dumps(ent_plist))
+                          else:
+                              ent_path.unlink(missing_ok=True)
+                              settings.pop("CODE_SIGN_ENTITLEMENTS", None)
+                      else:
+                          settings.pop("CODE_SIGN_ENTITLEMENTS", None)
               settings.update(PRODUCT_BUNDLE_IDENTIFIER=bundle, DEVELOPMENT_TEAM=team, CODE_SIGN_STYLE="Manual",
                               CODE_SIGN_IDENTITY="Apple Distribution", PROVISIONING_PROFILE_SPECIFIER=profile["Name"])
           path.write_bytes(plistlib.dumps(project, sort_keys=False))
