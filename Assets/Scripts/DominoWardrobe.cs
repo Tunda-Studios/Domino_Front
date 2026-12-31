@@ -30,6 +30,20 @@ public sealed partial class LocalDominoTable
     };
     const int PlayerSlot=13;
     bool hasPlayerTypes;
+    static bool IsFemaleLook(int[] look)=>look!=null && look.Length>PlayerSlot && look[PlayerSlot]==1;
+    static string SlotGender(int slot)=>slot==4?"male":slot==12?"female":"neutral";
+    static bool SlotVisibleFor(int slot,int[] look){
+        string g=SlotGender(slot);
+        return g=="neutral" || (IsFemaleLook(look)?g=="female":g=="male");
+    }
+    static void ClearIncompatibleGenderSlots(int[] look){
+        if(look==null)return;
+        if(IsFemaleLook(look)){
+            if(look.Length>4)look[4]=0;
+        }else{
+            if(look.Length>12)look[12]=0;
+        }
+    }
     // Rollouts can temporarily pair this client with a 4- or 6-slot clothing catalog.
     int CatalogSize=>6+Math.Min(PlayerSlot-6,gearPrices?.Length??0);
     int LookSize=>hasPlayerTypes && CatalogSize==PlayerSlot ? PlayerSlot+1 : CatalogSize;
@@ -104,8 +118,9 @@ public sealed partial class LocalDominoTable
 
     int OutfitTotal()
     {
-        int sum=0;
-        for(int i=6;i<CatalogSize;i++)sum+=ClothingPrice(i);
+        if(draft==null)return 0;
+        int sum=0,limit=Math.Min(CatalogSize,draft.Length);
+        for(int i=6;i<limit;i++)if(SlotVisibleFor(i,draft))sum+=ClothingPrice(i);
         return sum;
     }
 
@@ -190,11 +205,12 @@ public sealed partial class LocalDominoTable
         Box("Podium",-258,-152,232,25,Dark);
         Character(draft,-258,32,408);
         Label("Preview",-258,228,275,22,Mint,true);
+        if(draft==null || draft.Length!=LookSize)InitClothesDraft();
         int total=OutfitTotal();
         if(checkout){
             Label("New clothing",161,225,480,30,Paper,true);
-            int line=0;
-            for(int i=6;i<CatalogSize;i++)if(ClothingPrice(i)>0){
+            int line=0,limit=Math.Min(CatalogSize,draft.Length);
+            for(int i=6;i<limit;i++)if(SlotVisibleFor(i,draft) && ClothingPrice(i)>0){
                 string itemLabel=i>=10?Choices[i][draft[i]]:((draft[i]<Nations.Length?Nations[draft[i]]:Choices[i][draft[i]])+" "+Features[i]);
                 Label(itemLabel+"    "+ClothingPrice(i)+" "+gearCurrency,161,155-43*line++,492,23,Mint).enableAutoSizing=true;
             }
@@ -203,23 +219,26 @@ public sealed partial class LocalDominoTable
             HomeButton("Appearance",40,242,236,clothesTab?Velvet:Gold,clothesTab?Paper:Dark,()=>{if(!savingLook){clothesTab=false;Draw();}});
             HomeButton("Clothing",292,242,229,clothesTab?Gold:Velvet,clothesTab?Dark:Paper,()=>{if(!savingLook){clothesTab=true;clothesScrollPos=1f;Draw();}});
             if(clothesTab){
+                var visibleClothes=new System.Collections.Generic.List<int>();
+                int limit=Math.Min(CatalogSize,draft.Length);
+                for(int i=6;i<limit;i++)if(SlotVisibleFor(i,draft))visibleClothes.Add(i);
                 const float rowStep=82f;
-                float contentH=(CatalogSize-6)*rowStep+12f;
+                float contentH=visibleClothes.Count*rowStep+12f;
                 var scrollContent=ShopScroll("Wardrobe clothes",200,-215,510,contentH,171);
                 var scroll=scrollContent.parent.GetComponent<UnityEngine.UI.ScrollRect>();
                 var prev=counter;
                 counter=scrollContent;
-                for(int i=6;i<CatalogSize;i++){
-                    int index=i;
-                    float y=contentH*.5f-47f-rowStep*(i-6);
-                    int price=ClothingPrice(i);
-                    Label(Features[i],-155,y,180,22,Mint,true);
-                    var choiceLbl=Label(Choices[i][draft[i]],78,y+10,168,22,Paper,true);
+                for(int rowIdx=0;rowIdx<visibleClothes.Count;rowIdx++){
+                    int index=visibleClothes[rowIdx];
+                    float y=contentH*.5f-47f-rowStep*rowIdx;
+                    int price=ClothingPrice(index);
+                    Label(Features[index],-155,y,180,22,Mint,true);
+                    var choiceLbl=Label(Choices[index][draft[index]],78,y+10,168,22,Paper,true);
                     choiceLbl.enableAutoSizing=true;
                     choiceLbl.fontSizeMin=11;
                     choiceLbl.textWrappingMode=TMPro.TextWrappingModes.Normal;
                     choiceLbl.rectTransform.sizeDelta=new Vector2(168,38);
-                    Label(price>0?price+" "+gearCurrency:draft[i]==0?"Free":"Owned",78,y-20,176,18,Gold);
+                    Label(price>0?price+" "+gearCurrency:draft[index]==0?"Free":"Owned",78,y-20,176,18,Gold);
                     for(int k=-1;k<=1;k+=2){
                         int dir=k;
                         HomeButton(dir<0?"<":">",78+dir*123,y,58,Velvet,Gold,()=>{
@@ -235,11 +254,13 @@ public sealed partial class LocalDominoTable
                 scroll.verticalNormalizedPosition=clothesScrollPos;
                 scroll.onValueChanged.AddListener(v=>clothesScrollPos=Mathf.Clamp01(v.y));
             }else{
-                int[] slots=LookSize>PlayerSlot && draft.Length>PlayerSlot ? new[]{PlayerSlot,0,1,2,3,4,5} : new[]{0,1,2,3,4,5};
-                float rowStep=slots.Length>6?59f:66f;
-                float startY=slots.Length>6?174f:162f;
-                float btnH=slots.Length>6?52f:64f;
-                for(int i=0;i<slots.Length;i++){
+                var slots=new System.Collections.Generic.List<int>(7);
+                if(LookSize>PlayerSlot && draft.Length>PlayerSlot)slots.Add(PlayerSlot);
+                for(int i=0;i<6;i++)if(SlotVisibleFor(i,draft))slots.Add(i);
+                float rowStep=slots.Count>6?59f:66f;
+                float startY=slots.Count>6?174f:162f;
+                float btnH=slots.Count>6?52f:64f;
+                for(int i=0;i<slots.Count;i++){
                     int index=slots[i];
                     float y=startY-rowStep*i;
                     Label(Features[index],16,y,200,23,Mint,true);
@@ -253,6 +274,7 @@ public sealed partial class LocalDominoTable
                             if(savingLook || loading)return;
                             int n=Choices[index].Length;
                             draft[index]=(draft[index]+n+dir)%n;
+                            if(index==PlayerSlot)ClearIncompatibleGenderSlots(draft);
                             outfitNote=null;Draw();
                         });
                         Label(arrow,bx,y,48,25,Gold,true);
@@ -291,7 +313,9 @@ public sealed partial class LocalDominoTable
         if(savingLook || loading || !walletReady)return;
         // Every card starts with the saved look, so other previews cannot enter the order.
         InitClothesDraft();
+        if(draft==null || slot<0 || slot>=draft.Length)return;
         draft[slot]=choice;
+        if(slot==PlayerSlot)ClearIncompatibleGenderSlots(draft);
         outfitNote=null;
         if(commit && Session?.SignedIn==true){
             int price=ClothingPrice(slot);
@@ -315,7 +339,13 @@ public sealed partial class LocalDominoTable
             ActionButton(home?"< Back":"To table",0,-289,Resume);
             return;
         }
-        clothesSlot=Mathf.Clamp(clothesSlot,6,LookSize-1);
+        if(draft==null || draft.Length!=LookSize)InitClothesDraft();
+        var tabs=new System.Collections.Generic.List<int>();
+        if(LookSize>PlayerSlot && draft.Length>PlayerSlot)tabs.Add(PlayerSlot);
+        int tabLimit=Math.Min(CatalogSize,draft.Length);
+        for(int i=6;i<tabLimit;i++)if(SlotVisibleFor(i,draft))tabs.Add(i);
+        if(tabs.Count==0)return;
+        if(!tabs.Contains(clothesSlot))clothesSlot=tabs.Contains(6)?6:tabs[0];
         int slot=clothesSlot;
         int selectedChoice=draft[slot];
         bool signedIn=Session?.SignedIn==true;
@@ -336,10 +366,10 @@ public sealed partial class LocalDominoTable
             });
             return;
         }
-        int count=LookSize-6;
+        int count=tabs.Count;
         float tabStep=840f/count;
         for(int i=0;i<count;i++){
-            int index=LookSize>PlayerSlot ? (i==0?PlayerSlot:i+5) : i+6;
+            int index=tabs[i];
             float x=(i-(count-1)*.5f)*tabStep;
             var tab=Box("Clothes "+i,x,197,tabStep-6,54,index==slot?Gold:Velvet);
             Click(tab,()=>{
@@ -376,6 +406,7 @@ public sealed partial class LocalDominoTable
             title.fontSizeMin=12;
             var look=(int[])draft.Clone();
             look[slot]=choice;
+            if(slot==PlayerSlot)ClearIncompatibleGenderSlots(look);
             Character(look,x,y+46,118);
             HomeButton("Preview",x,y-51,222,Mint,Dark,()=>TryClothes(slot,choice,false));
             bool canAct=signedIn && !equipped && !loading && !savingLook;
