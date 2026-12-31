@@ -160,10 +160,8 @@ public sealed class DominoSession : IDisposable
 
     public DominoSession(string url, Action<JObject> receive, Action<string> failed)
     {
-        string original=ApiClient.SessionUrl(url).Replace("://localhost:","://127.0.0.1:");
-        endpoint = ApiClient.LocalPort is int port && new Uri(original).IsLoopback
-            ? new UriBuilder(original){Port=port}.Uri.ToString().TrimEnd('/')
-            : original;
+        endpoint=ApiClient.SessionUrl(url);
+        string original=ApiClient.ProfileOrigin(endpoint);
         this.receive = receive;
         this.failed = failed;
         // Keep local guest progress when the development service changes ports.

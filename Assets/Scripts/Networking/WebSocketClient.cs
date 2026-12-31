@@ -17,7 +17,6 @@ public class WebSocketClient : MonoBehaviour
         
 
         var uri = ApiClient.SocketUri(ApiClient.ActiveUrl);
-        if (ApiClient.LocalPort is int port && uri.Uri.IsLoopback) uri.Port = port;
         ws = new WebSocket(uri.ToString());
         Debug.Log(ws);
         ws.OnOpen += () => Debug.Log("WS connected");

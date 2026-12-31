@@ -998,9 +998,6 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (endpoint==null) { Offline(); return; }
 #if UNITY_STANDALONE
         Application.runInBackground=true;
-        string server=DominoSession.Option("-dominoServer");
-        if(System.Uri.TryCreate(server,System.UriKind.Absolute,out var uri) && uri.Scheme=="https" && uri.UserInfo=="")
-            endpoint=server;
 #endif
         gameEndpoint=endpoint;
         BeginAccount();
