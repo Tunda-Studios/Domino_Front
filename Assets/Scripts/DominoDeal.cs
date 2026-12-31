@@ -295,6 +295,7 @@ public sealed partial class LocalDominoTable
         var seatTileFlipped=new bool[seats][];
 
         for(int i=0;i<seats;i++){
+            counter=revealOverlay;
             float cx=(i-(seats-1)*.5f)*stepX;
             var card=Node("BlockCard "+i,cx,cardY-36f,cardW,cardH);
             cardNodes[i]=card;
