@@ -235,19 +235,27 @@ public sealed partial class LocalDominoTable
                 scroll.verticalNormalizedPosition=clothesScrollPos;
                 scroll.onValueChanged.AddListener(v=>clothesScrollPos=Mathf.Clamp01(v.y));
             }else{
-                for(int i=0;i<6;i++){
-                    int index=i;
-                    float y=162-66*i;
-                    Label(Features[i],16,y,200,23,Mint,true);
-                    Label(Choices[i][draft[i]],250,y,170,24,Paper,true);
+                int[] slots=LookSize>PlayerSlot && draft.Length>PlayerSlot ? new[]{PlayerSlot,0,1,2,3,4,5} : new[]{0,1,2,3,4,5};
+                float rowStep=slots.Length>6?59f:66f;
+                float startY=slots.Length>6?174f:162f;
+                float btnH=slots.Length>6?52f:64f;
+                for(int i=0;i<slots.Length;i++){
+                    int index=slots[i];
+                    float y=startY-rowStep*i;
+                    Label(Features[index],16,y,200,23,Mint,true);
+                    Label(Choices[index][draft[index]],250,y,170,24,Paper,true);
                     for(int k=-1;k<=1;k+=2){
                         int dir=k;
-                        HomeButton(dir<0?"<":">",250+dir*123,y,60,Velvet,Gold,()=>{
+                        float bx=250+dir*123;
+                        string arrow=dir<0?"<":">";
+                        var btn=Box(arrow,bx,y,60,btnH,Velvet);
+                        Click(btn,()=>{
                             if(savingLook || loading)return;
                             int n=Choices[index].Length;
                             draft[index]=(draft[index]+n+dir)%n;
                             outfitNote=null;Draw();
                         });
+                        Label(arrow,bx,y,48,25,Gold,true);
                     }
                 }
             }
