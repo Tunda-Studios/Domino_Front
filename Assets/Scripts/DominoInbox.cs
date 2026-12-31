@@ -12,14 +12,6 @@ public sealed partial class LocalDominoTable
     async void OpenInbox()
     {
         if (Session == null || loading || finishing) return;
-        if (!Session.SignedIn)
-        {
-            inboxOpen = true;
-            inboxLoading = false;
-            inboxFailed = false;
-            Draw();
-            return;
-        }
         var source = Session;
         int req = ++inboxRequest;
         inboxOpen = true;
@@ -35,8 +27,7 @@ public sealed partial class LocalDominoTable
             foreach (var g in list)
             {
                 string status = (string)g["status"];
-                bool isPractice = (bool?)g["practice"] ?? false;
-                if (!isPractice && (status == "in_progress" || status == "waiting"))
+                if (status == "in_progress" || status == "waiting")
                     active.Add(g);
             }
             inboxGames = active;
@@ -66,32 +57,13 @@ public sealed partial class LocalDominoTable
     {
         Box("Inbox rim", 0, 0, 868, 756, Brass);
         Box("Inbox panel", 0, 0, 860, 748, Dark);
-        Label("My live tables", -165, 312, 480, 36, Gold, true);
-        if (Session.SignedIn) HomeButton("Refresh", 142, 312, 166, Velvet, Paper, inboxLoading ? null : OpenInbox);
-        HomeButton("Done", 322, 312, 152, Mint, Dark, CloseInbox);
-
-        if (!Session.SignedIn)
-        {
-            Label("Live multiplayer tables require an account", 0, 52, 780, 29, Paper, true);
-            Label("Your Solo Practice progress saves automatically on this device.", 0, -2, 780, 22, Mint);
-            HomeButton("Create account", -145, -86, 260, Gold, Dark, () =>
-            {
-                inboxOpen = false;
-                OpenCreateAccount("Create a free account to play live matches and track tables with friends.");
-            });
-            HomeButton("Practice Solo", 145, -86, 260, Velvet, Paper, () =>
-            {
-                inboxOpen = false;
-                home = false;
-                Session.Request("new",matchRule:matchRule);
-                Draw();
-            });
-            return;
-        }
+        HomeButton("< Back", -340, 312, 152, Velvet, Paper, CloseInbox);
+        Label("My tables", -20, 312, 420, 36, Gold, true);
+        HomeButton("Refresh", 322, 312, 152, Velvet, Paper, inboxLoading ? null : OpenInbox);
 
         if (inboxLoading)
         {
-            Label("Loading your active rooms...", 0, 20, 760, 28, Mint);
+            Label("Loading your active tables...", 0, 20, 760, 28, Mint);
             return;
         }
         if (inboxFailed)
@@ -102,14 +74,15 @@ public sealed partial class LocalDominoTable
         }
         if (inboxGames == null || inboxGames.Count == 0)
         {
-            Label("No active or waiting live rooms.", 0, 48, 760, 28, Paper, true);
-            Label("Start a Quick Match, Blitz, or Private room from Lobby.", 0, -4, 760, 22, Mint);
+            Label("No active or waiting tables.", 0, 48, 760, 28, Paper, true);
+            Label("Start a Local Game, Quick Match, Blitz, or Private room from Lobby.", 0, -4, 760, 22, Mint);
             HomeButton("Open Lobby", 0, -92, 260, Gold, Dark, () =>
             {
                 inboxOpen = false;
                 home = false;
                 rooms = true;
-                lobbySection = -1;
+                browsingLobby = true;
+                openDropdown = -1;
                 Draw();
             });
             return;
@@ -130,21 +103,30 @@ public sealed partial class LocalDominoTable
             string status = (string)g["status"];
             bool myTurn = (bool?)g["myTurn"] ?? false;
             bool isQuick = (bool?)g["quick"] ?? false;
+            bool isPractice = (bool?)g["practice"] ?? false;
+            string rule = (string)g["matchRule"] ?? "first_to_6";
+            string ruleLabel = rule == "teams" ? "2v2 Teams" : rule == "cutthroat" ? "Cut-Throat" : "First to " + ruleTargetWins;
             int seconds = (int?)g["turnSeconds"] ?? 86400;
             int round = (int?)g["roundNumber"] ?? 0;
             int count = (int?)g["playersCount"] ?? 1;
             int cap = (int?)g["maxPlayers"] ?? 4;
             var opps = g["opponentNames"]?.ToObject<string[]>() ?? Array.Empty<string>();
-            string versus = opps.Length > 0 ? "vs " + string.Join(", ", opps) : "Waiting for opponents";
+            string versus = isPractice
+                ? (opps.Length > 0 ? "Local  vs " + string.Join(", ", opps) : "Local game (vs Bots)")
+                : (opps.Length > 0 ? "vs " + string.Join(", ", opps) : "Waiting for opponents");
             string tag = isQuick ? (seconds == ruleBlitzSeconds ? "Blitz" : "Quick") : "Private";
-            string detail = status == "waiting"
-                ? tag + "   /   " + count + " of " + cap + " seated"
-                : tag + "   /   Round " + round;
+            string detail = isPractice
+                ? "Local (vs Bots)   /   " + ruleLabel + "   /   Round " + round
+                : status == "waiting"
+                    ? tag + "   /   " + count + " of " + cap + " seated"
+                    : tag + "   /   " + ruleLabel + "   /   Round " + round;
 
             Box("Inbox row " + row, 0, y, 796, 92, Velvet);
-            var badge = Box("Badge " + row, -310, y, 148, 42, myTurn ? Gold : status == "waiting" ? Mint : Dark);
-            Label(myTurn ? "YOUR TURN" : status == "waiting" ? "WAITING" : "LIVE", -310, y, 142, 18,
-                myTurn || status == "waiting" ? Dark : Mint, true);
+            Color badgeFill = isPractice ? new Color32(28, 108, 104, 255) : myTurn ? Gold : status == "waiting" ? Mint : Dark;
+            Color badgeInk = isPractice ? Paper : (myTurn || status == "waiting") ? Dark : Mint;
+            string badgeText = isPractice ? "LOCAL" : myTurn ? "YOUR TURN" : status == "waiting" ? "WAITING" : "LIVE";
+            Box("Badge " + row, -310, y, 148, 42, badgeFill);
+            Label(badgeText, -310, y, 142, 18, badgeInk, true);
 
             var title = Label(versus, -12, y + 17, 420, 23, Paper, true);
             title.alignment = TextAlignmentOptions.MidlineLeft;
@@ -158,6 +140,7 @@ public sealed partial class LocalDominoTable
             {
                 if(Session.Busy)return;
                 if(Session.Queued && id!=Session.Id){Notify("Stop Queue before opening another table.");return;}
+                browsingLobby = false;
                 inboxOpen = false;
                 home = false;
                 rooms = false;

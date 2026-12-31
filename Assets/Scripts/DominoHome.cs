@@ -40,7 +40,7 @@ public sealed partial class LocalDominoTable
     {
         if(Session==null || (!Session.Queued && (Session.Busy || loading)))return;
         home=true;
-        rooms=showroom=placementShop=clothesShop=rubyShop=false;
+        rooms=browsingLobby=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
         waitingKnownNames.Clear();waitingPrevSeated=0;
         editing=previewTheme=confirm=confirmPlacement=openDropdown=-1;
@@ -84,15 +84,15 @@ public sealed partial class LocalDominoTable
         if(Session.Queued){
             Label("Finding players",-201,202,690,36,Paper,true);
             QueueBanner(-201,113);
-            HomeButton("View queue",-465,-13,166,Gold,Dark,()=>{home=false;rooms=true;Draw();});
+            HomeButton("View queue",-465,-13,166,Gold,Dark,()=>{browsingLobby=false;home=false;rooms=true;Draw();});
         }else{
             Label("Dominos",-346,194,395,32,Gold,true);
             Label("Cut-Throat",-346,124,404,60,Paper,true);
             bool resume=!string.IsNullOrEmpty(Session.Id) && !expired && Game?.MatchOver!=true;
             string playSub=!Session.SignedIn
-                ? (resume ? "Continue your saved solo table" : "Solo saves here  /  Account for live & friends")
+                ? (resume ? "Continue your saved local game" : "Local saves here  /  Account for live & friends")
                 : (waiting ? "Room  /  "+seated+" of "+capacity+" seated" : multiplayer && resume ? "Live table  /  Round "+Game?.Round :
-                    resume ? "Continue your table" : "Solo, private or quick match");
+                    resume ? "Local game  /  Round "+Game?.Round : "Local, private or quick match");
             var playLabel=Label(playSub,-346,61,407,23,Mint);
             playLabel.enableAutoSizing=true;
             playLabel.fontSizeMin=15;
@@ -100,8 +100,9 @@ public sealed partial class LocalDominoTable
                 var face=Box("Domino",9+66*i,130-17*i*i,88,176,Color.white,art.Face(i+5,i+5,themes[i+1]));
                 face.rectTransform.localRotation=Quaternion.Euler(0,0,-24*i);
             }
-            HomeButton(resume?"Resume":"Practice",-465,-13,166,Gold,Dark,()=>{
+            HomeButton(resume?"Resume":"Local game",-465,-13,166,Gold,Dark,()=>{
                 if(loading||Session.Busy)return;
+                browsingLobby=false;
                 home=false;
                 if(resume)Session.Refresh();else Session.Request("new",matchRule:matchRule);
                 Draw();
@@ -110,7 +111,8 @@ public sealed partial class LocalDominoTable
         HomeButton("My tables",-289,-13,166,teal,Paper,OpenInbox);
         HomeButton("Lobby",-113,-13,166,teal,Paper,()=>{
             if(loading||Session.Busy)return;
-            home=false;rooms=true;Draw();
+            browsingLobby=true;
+            home=false;rooms=true;openDropdown=-1;Draw();
         });
 
         HomeButton(alerts>0?"Friends ("+alerts+")":"Friends",63,-13,166,alerts>0?Gold:teal,alerts>0?Dark:Paper,OpenFriends);

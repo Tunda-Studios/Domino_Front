@@ -99,7 +99,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     string recent = "";
     int knockedSeat = -1;
     float knockedUntil;
-    bool inProgress, nudging;
+    bool inProgress, nudging, browsingLobby;
     NudgeView currentNudge;
     double nudgeCooldownEnd;
     int lastNudgeCountdown = -1, lastNudgeSeq;
@@ -499,7 +499,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         Box("Lobby",0,0,880,762,Dark);
         Label(Application.productName,0,338,500,22,Gold,true);
         HomeButton("< Back",-346,330,152,Velvet,Paper,GoHome);
-        if(waiting){
+        if(waiting && !browsingLobby){
             ChatButton(325,330);
             Label(quickRoom?"Quick Match":"Private room",0,270,820,44,Paper,true);
             string ruleText=matchRule=="teams"?"2v2 Teams":matchRule=="cutthroat"?"Cut-Throat":"First to "+ruleTargetWins;
@@ -531,7 +531,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if(host && seated==capacity){
                 ActionButton("Leave room",-143,-281,LeavePrivateRoom);
                 ActionButton("Start match",143,-281,()=>Session.Request("start"));
-            } else ActionButton("Leave room",0,-281,LeavePrivateRoom);
+            } else {
+                HomeButton("Leave room",-143,-281,235,Velvet,Paper,LeavePrivateRoom);
+                HomeButton("Lobby / Local",143,-281,235,Gold,Dark,()=>{browsingLobby=true;openDropdown=-1;Draw();});
+            }
             MaybeShowModeTip();
             return;
         }
@@ -554,12 +557,12 @@ public sealed partial class LocalDominoTable : MonoBehaviour
 
         string modeValue=isTeams
             ?(lobbyMode==0?(signedIn?"Quick Match (2v2 Blitz)":"Quick Match (Account)")
-                :lobbyMode==2?"Solo vs Bots (2v2)"
+                :lobbyMode==2?"Local Game — 2v2 Bots"
                 :lobbyMode==3?"Private Room (2v2 Blitz)"
                 :"Join by Room Code")
             :(lobbyMode==0?(signedIn?"Quick Match":"Quick Match (Account)")
                 :lobbyMode==1?(signedIn?"Blitz":"Blitz (Account)")
-                :lobbyMode==2?"Solo Practice"
+                :lobbyMode==2?"Local Game (vs Bots)"
                 :lobbyMode==3?"Private Room"
                 :"Join by Room Code");
         DropdownField(1,"Match type",modeValue,76);
@@ -668,17 +671,25 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(lobbyMode==0)
             HomeButton(isTeams?"Find 2v2 Blitz Match":"Find Quick Match",0,ctaY,380,Gold,Dark,()=>{
                 if(!signedIn){OpenCreateAccount(livePrompt);return;}
+                browsingLobby=false;
                 Session.Request("quick",seconds:isTeams?ruleBlitzSeconds:ruleQuickSeconds,seats:4,matchRule:matchRule);
             });
         else if(lobbyMode==1)
             HomeButton("Start Blitz",0,ctaY,380,Gold,Dark,()=>{
                 if(!signedIn){OpenCreateAccount(livePrompt);return;}
+                browsingLobby=false;
                 Session.Request("quick",seconds:ruleBlitzSeconds,seats:4,matchRule:matchRule);
             });
         else if(lobbyMode==2)
-            HomeButton(isTeams?"Start 2v2 vs Bots":"Start Solo Practice",0,ctaY,380,Gold,Dark,()=>Session.Request("new",seconds:isTeams?ruleBlitzSeconds:ruleQuickSeconds,seats:isTeams?4:lobbySeats,matchRule:matchRule));
+            HomeButton(isTeams?"Start Local 2v2 Game":"Start Local Game",0,ctaY,380,Gold,Dark,()=>{
+                browsingLobby=false;
+                Session.Request("new",seconds:isTeams?ruleBlitzSeconds:ruleQuickSeconds,seats:isTeams?4:lobbySeats,matchRule:matchRule);
+            });
         else if(lobbyMode==3)
-            HomeButton(isTeams?"Create 2v2 Private Room":"Create Private Room",0,ctaY,380,Gold,Dark,()=>Session.Request("host",seconds:isTeams?ruleBlitzSeconds:EffectivePrivateTimer(),seats:isTeams?4:lobbySeats,matchRule:matchRule));
+            HomeButton(isTeams?"Create 2v2 Private Room":"Create Private Room",0,ctaY,380,Gold,Dark,()=>{
+                browsingLobby=false;
+                Session.Request("host",seconds:isTeams?ruleBlitzSeconds:EffectivePrivateTimer(),seats:isTeams?4:lobbySeats,matchRule:matchRule);
+            });
         else
             HomeButton("Join Room",0,ctaY,380,Gold,Dark,()=>{
                 string id=(enteredRoomCode??"").Trim();
@@ -690,6 +701,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 }
                 enteredRoomCode=id;
                 roomHint=null;
+                browsingLobby=false;
                 Session.Request("join",room:id.ToLowerInvariant());
             });
 
@@ -704,7 +716,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             HomeButton("Friends",130,utilY,220,Velvet,Paper,OpenFriends);
         }
 
-        Label(roomHint??(expired?"Previous turn expired":"Choose your options above and tap Start."),0,hintY,810,20,roomHint!=null?Gold:Mint);
+        Label(roomHint??(expired?"Previous turn expired":lobbyMode==2?"Local Game  /  Play against bots anytime":"Choose your options above and tap Start."),0,hintY,810,20,roomHint!=null?Gold:Mint);
 
         if(openDropdown==0)
             DropdownMenu(178,new[]{"Cut-Throat (All Breakout)","First to "+ruleTargetWins,"Teams — 2v2 Blitz (1 min)"},isCutthroat?0:isTeams?2:1,i=>{
@@ -720,14 +732,14 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             if(isTeams)
             {
                 if(signedIn)
-                    DropdownMenu(76,new[]{"Quick Match (2v2 Blitz)","Solo vs Bots (2v2)","Private Room (2v2 Blitz)","Join by Room Code"},lobbyMode==0?0:lobbyMode==2?1:lobbyMode==3?2:3,i=>{lobbyMode=i==0?0:i==1?2:i==2?3:4;roomHint=null;});
+                    DropdownMenu(76,new[]{"Quick Match (2v2 Blitz)","Local Game — 2v2 Bots","Private Room (2v2 Blitz)","Join by Room Code"},lobbyMode==0?0:lobbyMode==2?1:lobbyMode==3?2:3,i=>{lobbyMode=i==0?0:i==1?2:i==2?3:4;roomHint=null;});
                 else
-                    DropdownMenu(76,new[]{"Solo vs Bots (2v2)","Quick Match (Account)"},lobbyMode==2?0:1,i=>{lobbyMode=i==0?2:0;roomHint=null;});
+                    DropdownMenu(76,new[]{"Local Game — 2v2 Bots","Quick Match (Account)"},lobbyMode==2?0:1,i=>{lobbyMode=i==0?2:0;roomHint=null;});
             }
             else if(signedIn)
-                DropdownMenu(76,new[]{"Quick Match","Blitz","Solo Practice","Private Room","Join by Room Code"},lobbyMode,i=>{lobbyMode=i;roomHint=null;});
+                DropdownMenu(76,new[]{"Quick Match","Blitz","Local Game (vs Bots)","Private Room","Join by Room Code"},lobbyMode,i=>{lobbyMode=i;roomHint=null;});
             else
-                DropdownMenu(76,new[]{"Solo Practice","Quick Match (Account)","Blitz (Account)"},lobbyMode==2?0:lobbyMode==0?1:2,i=>{lobbyMode=i==0?2:i==1?0:1;roomHint=null;});
+                DropdownMenu(76,new[]{"Local Game (vs Bots)","Quick Match (Account)","Blitz (Account)"},lobbyMode==2?0:lobbyMode==0?1:2,i=>{lobbyMode=i==0?2:i==1?0:1;roomHint=null;});
         }
         else if(openDropdown==2 && !isTeams && (lobbyMode==2 || lobbyMode==3))
             DropdownMenu(-8,new[]{"2 Players (14 in stock)","3 Players (7 in stock)","4 Players (Block)"},lobbySeats-2,i=>{lobbySeats=i+2;});
@@ -969,7 +981,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         selected=null;
         recent="";
         knockedSeat=-1;
-        inProgress=nudging=false;
+        inProgress=nudging=browsingLobby=false;
         currentNudge=null;nudgeCooldownEnd=0;lastNudgeCountdown=-1;lastNudgeGameId=null;lastNudgeSeq=0;
         home=rooms=multiplayer=waiting=expired=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
