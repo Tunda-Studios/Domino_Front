@@ -53,13 +53,20 @@ public sealed partial class LocalDominoTable
         Draw();
     }
 
+    const int MaxActiveGames = 5;
+
     void InboxScreen()
     {
         Box("Inbox rim", 0, 0, 868, 756, Brass);
         Box("Inbox panel", 0, 0, 860, 748, Dark);
         HomeButton("< Back", -340, 312, 152, Velvet, Paper, CloseInbox);
-        Label("My tables", -20, 312, 420, 36, Gold, true);
+        int activeCount = inboxGames != null ? inboxGames.Count : 0;
+        string header = inboxLoading ? "My tables" : "My tables  (" + activeCount + " / " + MaxActiveGames + ")";
+        Label(header, -20, 312, 420, 34, Gold, true);
         HomeButton("Refresh", 322, 312, 152, Velvet, Paper, inboxLoading ? null : OpenInbox);
+        // Subscription upsell (disabled for v1.0 — uncomment when subscriptions launch):
+        // if (!inboxLoading && activeCount >= MaxActiveGames)
+        //     HomeButton("Unlock more tables", 0, -330, 300, Gold, Dark, OpenSubscription);
 
         if (inboxLoading)
         {
