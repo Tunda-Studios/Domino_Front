@@ -10,6 +10,25 @@ public sealed partial class LocalDominoTable
     static readonly Color Velvet = new Color32(15,52,53,255);
     static readonly Color Plum = new Color32(159,28,70,255);
 
+    bool InCollection => home && profileOpen && (editing>=0 || clothesShop || placementShop || showroom);
+
+    void OpenCollection(int tab)
+    {
+        if(!profileOpen || Session?.SignedIn!=true || savingLook)return;
+        OpenShopTab(tab,true);
+    }
+
+    void CloseCollection()
+    {
+        if(savingLook || finishing)return;
+        if(previewTheme>=0 && walletReady){Resume();return;}
+        previewTheme=-1;
+        editing=confirm=confirmPlacement=-1;
+        showroom=placementShop=wordShop=clothesShop=checkout=appearanceTab=false;
+        notice=outfitNote=null;
+        Draw();
+    }
+
     void Merchant()
     {
         // Keep the tall portrait beside the counter on wide screens and above it on phones.
@@ -23,7 +42,14 @@ public sealed partial class LocalDominoTable
         float height=narrow ? 426 : 720;
         Box("Portrait frame",x,y,width+16,height+16,Oak);
         Box("Brass trim",x,y,width+7,height+7,Gold);
-        if(clothesShop) ClothesPortrait(x,y,height,narrow);
+        if(InCollection && !walletReady){
+            Box("Collection",0,0,860,390,Dark);
+            Label(loading?"Loading your collection...":"Could not load your collection.",0,64,800,30,Paper,true);
+            ActionButton("Back",loading?0:-150,-64,CloseCollection);
+            if(!loading)ActionButton("Retry",150,-64,()=>Wallet());
+            return;
+        }
+        if(clothesShop || InCollection) ClothesPortrait(x,y,height,narrow);
         else {
             if (!merchantPortrait) merchantPortrait=Resources.Load<Texture2D>("DominoMerchant");
             var portrait=Node("Nia",x,y,width,height).gameObject.AddComponent<RawImage>();
@@ -48,6 +74,14 @@ public sealed partial class LocalDominoTable
         Box("Shelf edge",0,238,840,3,Brass);
 
         if (previewTheme>=0) Label(DominoArt.Titles[previewTheme],-232,298,390,42,Paper,true).enableAutoSizing=true;
+        else if(InCollection){
+            Tab("Character",-347,148,clothesShop && appearanceTab,6);
+            Tab("Clothes",-204,122,clothesShop && !appearanceTab,3);
+            Tab("Tiles",-82,104,editing>=0,0);
+            Tab("Placements",59,162,placementShop,1);
+            Tab("Finishers",219,140,showroom && !wordShop,2);
+            Tab("Words",358,120,showroom && wordShop,5);
+        }
         else
         {
 #if DOMINO_RUBIES
@@ -66,12 +100,11 @@ public sealed partial class LocalDominoTable
 #endif
         }
 #if DOMINO_RUBIES
-        Balance(false,147,coins);
-        Balance(true,319,rubies);
+        if(!InCollection){Balance(false,147,coins);Balance(true,319,rubies);}
         if (rubyShop) RubyShop();
         else if (confirm>=0 || confirmPlacement>=0) PurchaseReview();
 #else
-        Balance(false,319,coins);
+        if(!InCollection)Balance(false,319,coins);
         if (confirm>=0 || confirmPlacement>=0) PurchaseReview();
 #endif
         else if (placementShop) ShowPlacements();
@@ -112,13 +145,12 @@ public sealed partial class LocalDominoTable
         amount.fontSizeMin=13;
     }
 
-    void OpenShopTab(int tab)
+    void OpenShopTab(int tab,bool fromProfile=false)
     {
-        if (loading || savingLook) return;
+        if ((loading && !fromProfile && !InCollection) || savingLook) return;
+        if(tab<0 || tab>(profileOpen?6:5) || (profileOpen && tab==4))return;
 #if !DOMINO_RUBIES
-        if (tab<0 || tab>5 || tab==4) return;
-#else
-        if (tab<0 || tab>5) return;
+        if(tab==4)return;
 #endif
         if (editing>=0 && Session==null)
         {
@@ -128,21 +160,23 @@ public sealed partial class LocalDominoTable
         placementShop=tab==1;
         wordShop=tab==5;
         showroom=tab==2 || wordShop;
-        clothesShop=tab==3;
+        appearanceTab=tab==6;
+        clothesShop=tab==3 || appearanceTab;
 #if DOMINO_RUBIES
         rubyShop=tab==4;
 #endif
         editing=tab==0 ? 0 : -1;
         previewTheme=confirm=confirmPlacement=-1;
         notice=null;
-        if (clothesShop)
+        if (clothesShop || InCollection)
         {
             InitClothesDraft();
             checkout=false;
             outfitNote=null;
-            clothesSlot=LookSize>PlayerSlot?PlayerSlot:6;
+            clothesSlot=(appearanceTab || (!InCollection && LookSize>PlayerSlot)) ? PlayerSlot : 6;
         }
-        Draw();
+        if(fromProfile && !loading)Wallet();
+        else Draw();
     }
 
     readonly System.Collections.Generic.Dictionary<string,float> shelfOffsets=new System.Collections.Generic.Dictionary<string,float>();

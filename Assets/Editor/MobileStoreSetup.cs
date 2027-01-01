@@ -167,6 +167,7 @@ public static class MobileStoreSetup
         if (!string.IsNullOrEmpty(frameworkTargetGuid))
         {
             proj.AddFrameworkToProject(frameworkTargetGuid, "UserNotifications.framework", false);
+            proj.AddFrameworkToProject(frameworkTargetGuid, "Security.framework", false);
         }
         string entitlementsFileName = "Domino.entitlements";
         string existingEntitlements = proj.GetBuildPropertyForAnyConfig(mainTargetGuid, "CODE_SIGN_ENTITLEMENTS");

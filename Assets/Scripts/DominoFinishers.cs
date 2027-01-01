@@ -462,7 +462,7 @@ public sealed partial class LocalDominoTable
 
     async void Wallet(string action=null,int id=0)
     {
-        if (Session==null || loading) return;
+        if (Session==null || loading || (InCollection && action!=null && action.StartsWith("buy"))) return;
         var source=Session;
         long priorDay=schedule==null?0:dailyResetAt;
         var previous=(int[])savedSeats.Clone();
@@ -470,7 +470,7 @@ public sealed partial class LocalDominoTable
         loading=true;
         notice=null;
         confirm=confirmPlacement=-1;
-        if ((home || showroom || placementShop || clothesShop || editing>=0 || rubyShop) && !finishing) Draw();
+        if ((home || showroom || placementShop || clothesShop || editing>=0 || rubyShop) && !finishing && !inboxOpen) Draw();
         try
         {
             var quote=action=="buyWord"?words?[id]:action=="buyPlacement"?placements?[id]:action=="buyTheme"?sets[id]:action=="buy"?effects[id]:null;
@@ -479,6 +479,7 @@ public sealed partial class LocalDominoTable
             var state=await source.Finishers(action,id,action=="themes"?practiceSeats:null,quote as Newtonsoft.Json.Linq.JObject);
             if (!this || source!=Session || request!=walletVersion) return;
             ReadCharacter(state);
+            if(InCollection)InitClothesDraft();
             themePrices=state["themePrices"].ToObject<int[]>();
             unlocked=state["themes"].ToObject<int[]>();
             sets=(Newtonsoft.Json.Linq.JArray)state["catalog"]["themes"];
@@ -563,6 +564,10 @@ public sealed partial class LocalDominoTable
             }
             equippedPlacement=ReadStyle(state,"ownedPlacements","equippedPlacement",PlacementNames.Length,out ownedPlacements);
             words=catalog?["words"] as Newtonsoft.Json.Linq.JArray;
+            if(words!=null)for(int i=0;i<words.Count && i<WordNames.Length;i++){
+                string name=(string)words[i]["name"];
+                if(!string.IsNullOrWhiteSpace(name))WordNames[i]=name;
+            }
             equippedWord=ReadStyle(state,"ownedWords","equippedWord",WordNames.Length,out ownedWords);
             walletReady=true;
 #if DOMINO_RUBIES
@@ -596,7 +601,7 @@ public sealed partial class LocalDominoTable
             if (this && request==walletVersion)
             {
                 loading=false;
-                if (!finishing) Draw();
+                RefreshAfterBackgroundLoad();
             }
         }
     }
@@ -632,10 +637,14 @@ public sealed partial class LocalDominoTable
     void ShowWords()
     {
         Label("Choose the words shown when you play your winning tile.",0,207,840,21,Mint);
+        int shown=0;
+        for(int i=0;i<WordNames.Length;i++)if(!InCollection || (ownedWords[i] && WordAvailable(i)))shown++;
+        int index=0;
         for(int i=0;i<WordNames.Length;i++)
         {
             int id=i;
-            float x=(i-1)*276;
+            if(InCollection && (!ownedWords[id] || !WordAvailable(id)))continue;
+            float x=(index++-(shown-1)*.5f)*276;
             bool available=WordAvailable(id);
             if(id!=0 && Session!=null && walletReady && !available) continue;
             bool active=id==equippedWord;
@@ -668,7 +677,7 @@ public sealed partial class LocalDominoTable
         Label("Plays on regular moves. Winning tiles use your finisher.",0,214,840,21,Mint);
         var offers=new System.Collections.Generic.List<int>();
         for(int i=0;i<PlacementNames.Length;i++)
-            if (Visible(placements,i)) offers.Add(i);
+            if (Visible(placements,i) && (!InCollection || ownedPlacements[i])) offers.Add(i);
         const int cols=4;
         const float stepX=210f, cardW=196f, cardH=340f, stepY=356f, topPad=14f, bottomPad=14f;
         const float scrollTop=192f, scrollBottom=-200f, scrollWidth=864f;
@@ -712,6 +721,7 @@ public sealed partial class LocalDominoTable
         }
         counter=prevCounter;
         if(notice!=null) Label(notice,0,-224,840,20,Mint);
+        if(InCollection){ActionButton("< Back",0,-289,CloseCollection);return;}
 #if DOMINO_RUBIES
         Click(Box("Buy Rubies",156,-289,364,64,new Color32(167,29,75,255)),BuyRubies);
         Label(store?.Busy==true ? "Pending..." : "Buy Rubies",156,-289,352,24,Paper,true);
@@ -727,7 +737,7 @@ public sealed partial class LocalDominoTable
         Label("Winning slam animations   /   Plays on your round-winning domino",0,214,840,20,Mint);
         var offers=new System.Collections.Generic.List<int>();
         for(int i=0;i<FxNames.Length;i++)
-            if (Visible(effects,i)) offers.Add(i);
+            if (Visible(effects,i) && (!InCollection || owned[i])) offers.Add(i);
         const int cols=3;
         const float stepX=274f, cardW=256f, cardH=334f, stepY=350f, topPad=12f, bottomPad=14f;
         const float scrollTop=192f, scrollBottom=-200f, scrollWidth=864f;
@@ -783,6 +793,7 @@ public sealed partial class LocalDominoTable
         }
         counter=prevCounter;
         if(notice!=null) Label(notice,0,-224,840,20,Mint);
+        if(InCollection){ActionButton("< Back",0,-289,CloseCollection);return;}
 #if DOMINO_RUBIES
         Click(Box("Buy Rubies",156,-289,364,64,new Color32(167,29,75,255)),BuyRubies);
         Label(store?.Busy==true ? "Pending..." : "Buy Rubies",

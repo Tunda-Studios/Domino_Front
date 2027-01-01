@@ -40,6 +40,29 @@ public class NudgeView
 public sealed class DominoSession : IDisposable
 {
     readonly HttpClient http;
+    readonly string loginKey;
+    string deviceToken;
+    DateTime renewAt;
+    Task renewal;
+
+    // Renew before sending a command. Never replay a purchase or game move.
+    sealed class AccountHandler : DelegatingHandler
+    {
+        readonly DominoSession owner;
+        public AccountHandler(DominoSession owner,HttpMessageHandler handler):base(handler){this.owner=owner;}
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,System.Threading.CancellationToken ct)
+        {
+            if(owner.SignedIn && request.Headers.Authorization?.Scheme!="Device"){
+                if(owner.deviceToken!=null && DateTime.UtcNow>=owner.renewAt){
+                    if(owner.renewal==null || owner.renewal.IsCompleted)owner.renewal=owner.RenewAccess();
+                    await owner.renewal;
+                    ct.ThrowIfCancellationRequested();
+                }
+                request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",owner.authToken);
+            }
+            return await base.SendAsync(request,ct);
+        }
+    }
     public bool Secure => endpoint.StartsWith("https://",StringComparison.OrdinalIgnoreCase);
     public string LegalUrl(string path) => endpoint+path;
     readonly string endpoint;
@@ -168,6 +191,7 @@ public sealed class DominoSession : IDisposable
         // Keep local guest progress when the development service changes ports.
         string profile=Option("-dominoProfile");
         string suffix=profile=="" ? "" : "."+profile;
+        loginKey=DominoDeviceLogin.Scope(endpoint,profile);
         key = "Cutthroat."+original+suffix;
         // These two deployments share an identity store. Never migrate to a configurable third origin.
         if (original=="https://dominos-ca-btbbdgaxfuaugabe.canadacentral-01.azurewebsites.net" &&
@@ -184,7 +208,7 @@ public sealed class DominoSession : IDisposable
             PlayerPrefs.Save();
         }
         Id = PlayerPrefs.GetString(key+".game","");
-        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false, UseProxy = !new Uri(endpoint).IsLoopback });
+        http = new HttpClient(new AccountHandler(this,new HttpClientHandler { AllowAutoRedirect=false, UseProxy = !new Uri(endpoint).IsLoopback }));
         http.Timeout = TimeSpan.FromSeconds(15);
         if (Secure)
         {
@@ -220,15 +244,19 @@ public sealed class DominoSession : IDisposable
         catch (Exception) { }
     }
 
+    public bool VerificationSent {get;private set;}
+    public bool VerificationEmailFailed {get;private set;}
+
     public async Task SignIn(bool register,string email,string password,string displayName)
     {
+        VerificationSent=VerificationEmailFailed=false;
         if (!Secure && !new Uri(endpoint).IsLoopback) throw new InvalidOperationException("Sign-in requires HTTPS.");
         var route=register?"register":"login";
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         var target=new Uri(endpoint);
         Debug.Log($"[Domino Auth] POST {target.Scheme}://{target.Host}:{target.Port}/api/auth/{route}");
 #endif
-        var credentials=new JObject { ["email"]=email,["password"]=password,["displayName"]=displayName };
+        var credentials=new JObject { ["email"]=email,["password"]=password,["displayName"]=displayName,["rememberDevice"]=!register && loginKey!=null };
         using(var form=new StringContent(credentials.ToString(Formatting.None),Encoding.UTF8,"application/json"))
         using(var res=await http.PostAsync(endpoint+"/api/auth/"+route,form))
         {
@@ -237,24 +265,89 @@ public sealed class DominoSession : IDisposable
 #endif
             if(disposed) return;
             var result=JObject.Parse(await res.Content.ReadAsStringAsync());
-            if(!res.IsSuccessStatusCode) throw new InvalidOperationException((string)result["error"]??"Sign-in failed");
-            if(register && (int)res.StatusCode==202)return;
-            if(string.IsNullOrEmpty((string)result["token"]))throw new InvalidOperationException("Sign in again.");
-            authToken=(string)result["token"];
-            user=(string)result["player"]["id"];
-            Recaps=result["recaps"] as JArray??new JArray();
-            DisplayName=(string)result["player"]["displayName"];
-            key+="."+user;
-            ApplyCloudPreferences(result["player"]["preferences"] as JObject);
-            Id=(string)result["gameId"]??"";
-            string queuedRoom=PlayerPrefs.GetString(key+".queue");
-            if(!string.IsNullOrEmpty(queuedRoom)){
-                SetQueue(queuedRoom);
-                Id=queuedRoom;
+            if(register && res.StatusCode==System.Net.HttpStatusCode.ServiceUnavailable && (bool?)result["verificationEmailFailed"]==true){
+                VerificationEmailFailed=true;
+                return;
             }
-            http.DefaultRequestHeaders.Remove("X-User-Id");
-            http.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",authToken);
+            if(!res.IsSuccessStatusCode) throw new InvalidOperationException((string)result["error"]??"Sign-in failed");
+            if(disposed)return;
+            if(register && res.StatusCode==System.Net.HttpStatusCode.Accepted){
+                VerificationSent=true;
+                return;
+            }
+            AcceptAccount(result);
+            deviceToken=(string)result["deviceToken"];
+            if(loginKey!=null && (!DominoDeviceLogin.Write(loginKey,deviceToken) || string.IsNullOrEmpty(deviceToken)))
+                Debug.LogWarning("This device could not save sign-in.");
         }
+    }
+
+    void SetAccess(JObject result)
+    {
+        var token=(string)result["token"];
+        if(string.IsNullOrEmpty(token))throw new InvalidOperationException("Sign in again.");
+        authToken=token;
+        renewAt=DateTime.UtcNow.AddDays(6);
+    }
+
+    void AcceptAccount(JObject result)
+    {
+        string id=(string)result["player"]["id"];
+        if(string.IsNullOrEmpty(id))throw new InvalidOperationException("Missing player.");
+        SetAccess(result);
+        user=id;
+        Recaps=result["recaps"] as JArray??new JArray();
+        DisplayName=(string)result["player"]["displayName"];
+        key+="."+user;
+        ApplyCloudPreferences(result["player"]["preferences"] as JObject);
+        Id=(string)result["gameId"]??"";
+        string queuedRoom=PlayerPrefs.GetString(key+".queue");
+        if(!string.IsNullOrEmpty(queuedRoom)){
+            SetQueue(queuedRoom);
+            Id=queuedRoom;
+        }
+        http.DefaultRequestHeaders.Remove("X-User-Id");
+        http.DefaultRequestHeaders.Authorization=null;
+    }
+
+    public void ForgetDevice()
+    {
+        deviceToken=null;
+        DominoDeviceLogin.Write(loginKey,null);
+    }
+
+    public async Task<bool> RestoreLogin()
+    {
+        deviceToken=DominoDeviceLogin.Read(loginKey);
+        if(string.IsNullOrEmpty(deviceToken))return false;
+        var result=await ResumeDevice();
+        if(result==null || disposed)return false;
+        AcceptAccount(result);
+        return true;
+    }
+
+    async Task<JObject> ResumeDevice()
+    {
+        using(var request=new HttpRequestMessage(HttpMethod.Post,endpoint+"/api/auth/resume")){
+            request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Device",deviceToken);
+            using(var response=await http.SendAsync(request)){
+                if(disposed)return null;
+                if((int)response.StatusCode==401){ForgetDevice();return null;}
+                response.EnsureSuccessStatusCode();
+                return JObject.Parse(await response.Content.ReadAsStringAsync());
+            }
+        }
+    }
+
+    async Task RenewAccess()
+    {
+        var result=await ResumeDevice();
+        if(disposed)throw new ObjectDisposedException(nameof(DominoSession));
+        if(result==null || (string)result["player"]?["id"]!=user){
+            Expired=true;
+            throw new InvalidOperationException("Sign in again.");
+        }
+        SetAccess(result);
     }
 
     public async Task<string> RequestEmail(string address,bool reset)
@@ -308,9 +401,15 @@ public sealed class DominoSession : IDisposable
 
     public async Task Logout()
     {
-        if(SignedIn && !Expired)
-            using(var res=await http.PostAsync(endpoint+"/api/auth/logout",null))
-                if((int)res.StatusCode!=401) res.EnsureSuccessStatusCode();
+        // Clear durable credentials before waiting for the network.
+        DominoDeviceLogin.Write(loginKey,null);
+        try{
+            if(SignedIn && !Expired)
+                using(var res=await http.PostAsync(endpoint+"/api/auth/logout",null))
+                    if((int)res.StatusCode!=401)res.EnsureSuccessStatusCode();
+        }finally{
+            deviceToken=null;
+        }
     }
 
     public void Tick()
@@ -690,7 +789,7 @@ public sealed class DominoSession : IDisposable
         if(!SignedIn)throw new InvalidOperationException("Sign in first.");
         using(var body=new StringContent(new JObject{["password"]=password}.ToString(Formatting.None),Encoding.UTF8,"application/json"))
         using(var response=await http.PostAsync(endpoint+"/api/auth/delete-account",body)){
-            if(response.IsSuccessStatusCode)return;
+            if(response.IsSuccessStatusCode){ForgetDevice();return;}
             var text=await response.Content.ReadAsStringAsync();
             string msg="Could not delete account.";
             try{ msg=(string)JObject.Parse(text)["error"]??msg; }catch(Exception){}

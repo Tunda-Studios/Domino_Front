@@ -51,8 +51,7 @@ public sealed partial class LocalDominoTable
     int[] character,clothing,gearPrices,draft;
     string gearCurrency="Coins";
     readonly int[][] seatLooks=new int[4][];
-    bool wardrobeOpen,clothesTab,clothesShop,checkout,savingLook;
-    float clothesScrollPos=1f;
+    bool appearanceTab,clothesShop,checkout,savingLook;
     string outfitNote;
     int winningSeat;
     int[] WinnerLook=>showroom?character:multiplayer?seatLooks[winningSeat]:winningSeat==0?character:null;
@@ -67,7 +66,9 @@ public sealed partial class LocalDominoTable
 
     void ReadCharacter(JObject state)
     {
-        hasPlayerTypes=state["characterTypes"] is JArray types && types.Count==2;
+        var types=state["characterTypes"] as JArray;
+        hasPlayerTypes=types!=null && types.Count==2;
+        if(hasPlayerTypes)Choices[PlayerSlot]=types.ToObject<string[]>();
         var rawChar=state["character"]?.ToObject<int[]>();
         if(rawChar!=null && rawChar.Length>=10){
             character=new int[PlayerSlot+1];
@@ -135,27 +136,9 @@ public sealed partial class LocalDominoTable
         for(int i=0;i<draft.Length;i++) draft[i]=Mathf.Clamp(draft[i],0,Choices[i].Length-1);
     }
 
-    void OpenWardrobe()
-    {
-        if(loading || !Session.SignedIn)return;
-        if(!walletReady || gearPrices==null || gearPrices.Length<4){Notify("Wardrobe unavailable. Refreshing shop.");Wallet();return;}
-        InitClothesDraft();
-        checkout=clothesTab=false;
-        clothesScrollPos=1f;
-        outfitNote=null;
-        wardrobeOpen=true;
-        Draw();
-    }
-
-    void ExitWardrobe(){
-        if(savingLook)return;
-        if(checkout)checkout=false;else wardrobeOpen=false;
-        Draw();
-    }
-
     async void SaveCharacter(int[] look,int price)
     {
-        if(savingLook || loading || Session?.SignedIn!=true || (price>0 && !CanOffer(gearCurrency)))return;
+        if(savingLook || loading || Session?.SignedIn!=true || (price>0 && (InCollection || !CanOffer(gearCurrency))))return;
         var source=Session;
         savingLook=true;
         outfitNote=null;
@@ -168,7 +151,7 @@ public sealed partial class LocalDominoTable
 #if DOMINO_RUBIES
             rubies=(int)response["rubies"];
 #endif
-            checkout=wardrobeOpen=false;
+            checkout=false;
             if(clothesShop){
                 InitClothesDraft();
                 outfitNote=price==0?"Outfit saved.":"Outfit equipped   /   "+price+" "+gearCurrency+" spent";
@@ -187,111 +170,6 @@ public sealed partial class LocalDominoTable
         }
     }
 
-    void Wardrobe()
-    {
-#if DOMINO_RUBIES
-        bool premium=gearCurrency=="Rubies";
-#endif
-#if DOMINO_RUBIES
-        int balance=premium?rubies:coins;
-#else
-        int balance=coins;
-#endif
-        Box("Wardrobe trim",0,0,895,766,Brass);
-        Box("Wardrobe",0,0,887,758,Dark);
-        Label(checkout?"Confirm outfit":"My character",-170,323,490,38,Paper,true);
-        if (CanOffer(gearCurrency)) Label(balance+" "+gearCurrency,260,323,280,28,Gold,true);
-        Box("Dressing room",-258,29,318,488,Velvet);
-        Box("Podium",-258,-152,232,25,Dark);
-        Character(draft,-258,32,408);
-        Label("Preview",-258,228,275,22,Mint,true);
-        if(draft==null || draft.Length!=LookSize)InitClothesDraft();
-        int total=OutfitTotal();
-        if(checkout){
-            Label("New clothing",161,225,480,30,Paper,true);
-            int line=0,limit=Math.Min(CatalogSize,draft.Length);
-            for(int i=6;i<limit;i++)if(SlotVisibleFor(i,draft) && ClothingPrice(i)>0){
-                string itemLabel=i>=10?Choices[i][draft[i]]:((draft[i]<Nations.Length?Nations[draft[i]]:Choices[i][draft[i]])+" "+Features[i]);
-                Label(itemLabel+"    "+ClothingPrice(i)+" "+gearCurrency,161,155-43*line++,492,23,Mint).enableAutoSizing=true;
-            }
-            Label("Balance after purchase   "+(balance-total),161,-158,490,25,Gold,true);
-        }else{
-            HomeButton("Appearance",40,242,236,clothesTab?Velvet:Gold,clothesTab?Paper:Dark,()=>{if(!savingLook){clothesTab=false;Draw();}});
-            HomeButton("Clothing",292,242,229,clothesTab?Gold:Velvet,clothesTab?Dark:Paper,()=>{if(!savingLook){clothesTab=true;clothesScrollPos=1f;Draw();}});
-            if(clothesTab){
-                var visibleClothes=new System.Collections.Generic.List<int>();
-                int limit=Math.Min(CatalogSize,draft.Length);
-                for(int i=6;i<limit;i++)if(SlotVisibleFor(i,draft))visibleClothes.Add(i);
-                const float rowStep=82f;
-                float contentH=visibleClothes.Count*rowStep+12f;
-                var scrollContent=ShopScroll("Wardrobe clothes",200,-215,510,contentH,171);
-                var scroll=scrollContent.parent.GetComponent<UnityEngine.UI.ScrollRect>();
-                var prev=counter;
-                counter=scrollContent;
-                for(int rowIdx=0;rowIdx<visibleClothes.Count;rowIdx++){
-                    int index=visibleClothes[rowIdx];
-                    float y=contentH*.5f-47f-rowStep*rowIdx;
-                    int price=ClothingPrice(index);
-                    Label(Features[index],-155,y,180,22,Mint,true);
-                    var choiceLbl=Label(Choices[index][draft[index]],78,y+10,168,22,Paper,true);
-                    choiceLbl.enableAutoSizing=true;
-                    choiceLbl.fontSizeMin=11;
-                    choiceLbl.textWrappingMode=TMPro.TextWrappingModes.Normal;
-                    choiceLbl.rectTransform.sizeDelta=new Vector2(168,38);
-                    Label(price>0?price+" "+gearCurrency:draft[index]==0?"Free":"Owned",78,y-20,176,18,Gold);
-                    for(int k=-1;k<=1;k+=2){
-                        int dir=k;
-                        HomeButton(dir<0?"<":">",78+dir*123,y,58,Velvet,Gold,()=>{
-                            if(savingLook || loading)return;
-                            int n=Choices[index].Length;
-                            do { draft[index]=(draft[index]+n+dir)%n; }
-                            while (!CanOffer(gearCurrency) && ClothingPrice(index)>0);
-                            outfitNote=null;Draw();
-                        });
-                    }
-                }
-                counter=prev;
-                scroll.verticalNormalizedPosition=clothesScrollPos;
-                scroll.onValueChanged.AddListener(v=>clothesScrollPos=Mathf.Clamp01(v.y));
-            }else{
-                var slots=new System.Collections.Generic.List<int>(7);
-                if(LookSize>PlayerSlot && draft.Length>PlayerSlot)slots.Add(PlayerSlot);
-                for(int i=0;i<6;i++)if(SlotVisibleFor(i,draft))slots.Add(i);
-                float rowStep=slots.Count>6?59f:66f;
-                float startY=slots.Count>6?174f:162f;
-                float btnH=slots.Count>6?52f:64f;
-                for(int i=0;i<slots.Count;i++){
-                    int index=slots[i];
-                    float y=startY-rowStep*i;
-                    Label(Features[index],16,y,200,23,Mint,true);
-                    Label(Choices[index][draft[index]],250,y,170,24,Paper,true);
-                    for(int k=-1;k<=1;k+=2){
-                        int dir=k;
-                        float bx=250+dir*123;
-                        string arrow=dir<0?"<":">";
-                        var btn=Box(arrow,bx,y,60,btnH,Velvet);
-                        Click(btn,()=>{
-                            if(savingLook || loading)return;
-                            int n=Choices[index].Length;
-                            draft[index]=(draft[index]+n+dir)%n;
-                            if(index==PlayerSlot)ClearIncompatibleGenderSlots(draft);
-                            outfitNote=null;Draw();
-                        });
-                        Label(arrow,bx,y,48,25,Gold,true);
-                    }
-                }
-            }
-        }
-        Label(outfitNote??(!CanOffer(gearCurrency)?"Choose from your collection.":total>balance?"Not enough "+gearCurrency+". Choose another outfit.":"Only new clothing costs "+gearCurrency+"."),0,-243,820,22,Mint);
-        HomeButton(checkout?"Back":"Cancel",-245,-318,245,Velvet,Paper,ExitWardrobe);
-        HomeButton(savingLook?"Saving...":total==0?"Save character":(checkout?"Buy & wear   ":"Review   ")+total+" "+gearCurrency,
-            154,-318,436,total>balance?Velvet:Gold,total>balance?Mint:Dark,()=>{
-                if(total>balance || savingLook || loading || !walletReady)return;
-                if(total>0 && !checkout){checkout=true;Draw();return;}
-                SaveCharacter((int[])draft.Clone(),total);
-            });
-    }
-
     int clothesSlot=6;
 
     void ClothesPortrait(float x,float y,float height,bool narrow)
@@ -305,12 +183,14 @@ public sealed partial class LocalDominoTable
         Box("Podium",playerX,center-size*.45f,size*.75f,18,Dark);
         Character(draft.Length>=10?draft:defaultLook,playerX,center,size);
         Label("Live preview",captionX,narrow?y+48:y-height*.5f+115,420,26,Mint,true);
-        RewardOffer(captionX,narrow?y-48:y-height*.5f+54);
+        if(InCollection)Label(loading?"Refreshing...":"My stuff",captionX,narrow?y-48:y-height*.5f+54,360,29,Gold,true);
+        else RewardOffer(captionX,narrow?y-48:y-height*.5f+54);
     }
 
     void TryClothes(int slot,int choice,bool commit)
     {
-        if(savingLook || loading || !walletReady)return;
+        if(savingLook || loading || !walletReady || slot<0 || slot>=LookSize ||
+           choice<0 || choice>=Choices[slot].Length || (InCollection && ClothingPrice(slot,choice)>0))return;
         // Every card starts with the saved look, so other previews cannot enter the order.
         InitClothesDraft();
         if(draft==null || slot<0 || slot>=draft.Length)return;
@@ -341,11 +221,13 @@ public sealed partial class LocalDominoTable
         }
         if(draft==null || draft.Length!=LookSize)InitClothesDraft();
         var tabs=new System.Collections.Generic.List<int>();
-        if(LookSize>PlayerSlot && draft.Length>PlayerSlot)tabs.Add(PlayerSlot);
+        if((!InCollection || appearanceTab) && LookSize>PlayerSlot && draft.Length>PlayerSlot)tabs.Add(PlayerSlot);
         int tabLimit=Math.Min(CatalogSize,draft.Length);
-        for(int i=6;i<tabLimit;i++)if(SlotVisibleFor(i,draft))tabs.Add(i);
+        bool appearance=InCollection && appearanceTab;
+        for(int i=appearance?0:6;i<(appearance?6:tabLimit);i++)
+            if(SlotVisibleFor(i,draft))tabs.Add(i);
         if(tabs.Count==0)return;
-        if(!tabs.Contains(clothesSlot))clothesSlot=tabs.Contains(6)?6:tabs[0];
+        if(!tabs.Contains(clothesSlot))clothesSlot=tabs[0];
         int slot=clothesSlot;
         int selectedChoice=draft[slot];
         bool signedIn=Session?.SignedIn==true;
@@ -379,14 +261,14 @@ public sealed partial class LocalDominoTable
                 outfitNote=null;
                 Draw();
             });
-            Label(Features[index],x,197,tabStep-12,21,index==slot?Dark:Paper,true).enableAutoSizing=true;
+            TableLine(Features[index],x,197,tabStep-12,21,12,index==slot?Dark:Paper,true);
         }
 
         var visible=new System.Collections.Generic.List<int>();
         for(int i=0;i<Choices[slot].Length;i++)
-            if(CanOffer(gearCurrency) || ClothingPrice(slot,i)==0)visible.Add(i);
+            if(ClothingPrice(slot,i)==0 || (!InCollection && CanOffer(gearCurrency)))visible.Add(i);
         int equippedChoice=character!=null && character.Length>slot?character[slot]:0;
-        if(slot==PlayerSlot && (character==null || character.Length<10))equippedChoice=-1;
+        if(character==null || character.Length<10)equippedChoice=-1;
         const float step=318f;
         float height=((visible.Count+2)/3)*step+12;
         var prev=counter;
@@ -401,13 +283,12 @@ public sealed partial class LocalDominoTable
             float y=Mathf.Max(353,height)*.5f-165-i/3*step;
             Box("Item rim "+choice,x,y,268,306,preview?Gold:Brass);
             Box("Item "+choice,x,y,262,300,Velvet);
-            var title=Label(Choices[slot][choice],x,y+127,246,23,Paper,true);
-            title.enableAutoSizing=true;
-            title.fontSizeMin=12;
+            TableLine(Choices[slot][choice],x,y+127,246,23,12,Paper,true);
             var look=(int[])draft.Clone();
             look[slot]=choice;
             if(slot==PlayerSlot)ClearIncompatibleGenderSlots(look);
             Character(look,x,y+46,118);
+            Click(Box("Try on "+choice,x,y+57,244,130,Color.clear),()=>TryClothes(slot,choice,false));
             HomeButton("Preview",x,y-51,222,Mint,Dark,()=>TryClothes(slot,choice,false));
             bool canAct=signedIn && !equipped && !loading && !savingLook;
             if(canAct)Click(Box("Wear "+choice,x,y-117,222,52,price==0?Mint:Gold),()=>TryClothes(slot,choice,true));

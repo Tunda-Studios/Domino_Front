@@ -106,7 +106,7 @@ public sealed partial class LocalDominoTable
 
     void OpenProfile()
     {
-        if(loading || submitting || dailyPopup)return;
+        if(submitting || dailyPopup)return;
         profileOpen=true;
         Draw();
     }
@@ -116,7 +116,7 @@ public sealed partial class LocalDominoTable
         if(deleteOpen){if(!deletingAccount){deleteOpen=false;deleteError=null;Draw();}return;}
         if(blockedOpen){blockedOpen=false;blockedRequest++;blockedNote=null;Draw();return;}
         if(statsOpen){statsOpen=false;statsRequest++;Draw();return;}
-        if(wardrobeOpen){ExitWardrobe();return;}
+        if(InCollection){CloseCollection();return;}
         if(savingLook)return;
         profileOpen=false;
         Draw();
@@ -279,7 +279,6 @@ public sealed partial class LocalDominoTable
         if(deleteOpen){DeleteAccountScreen();return;}
         if(blockedOpen){BlockedScreen();return;}
         if(statsOpen){StatsScreen();return;}
-        if(wardrobeOpen){Wardrobe();return;}
         Box("Profile rim",0,0,846,766,Brass);
         Box("Profile panel",0,0,838,758,Dark);
         if(Session.SignedIn){
@@ -292,10 +291,19 @@ public sealed partial class LocalDominoTable
             HomeButton("Stats",100,316,158,Gold,Dark,OpenStats);
             HomeButton("Done",290,316,172,Mint,Dark,CloseProfile);
         }
+        if(Session.SignedIn)Click(Box("Edit character",-313,194,124,124,Velvet),()=>OpenCollection(6));
         Portrait(Session.Avatar,-313,194,112);
         ProfileName(68,217,580,36);
         Label(Session.SignedIn?"Signed in":"Guest account",68,169,580,23,Mint).alignment=TextAlignmentOptions.MidlineLeft;
-        if(Session.SignedIn)HomeButton("Character & clothes",165,118,363,Gold,Dark,OpenWardrobe);
+        if(Session.SignedIn){
+            HomeButton("My character",-104,105,236,Gold,Dark,()=>OpenCollection(6));
+            HomeButton("Clothes",155,105,234,Velvet,Paper,()=>OpenCollection(3));
+            Label("My stuff",-315,9,154,24,Gold,true);
+            HomeButton("Tiles",-164,9,120,Velvet,Paper,()=>OpenCollection(0));
+            HomeButton("Placements",-5,9,180,Velvet,Paper,()=>OpenCollection(1));
+            HomeButton("Finishers",165,9,144,Velvet,Paper,()=>OpenCollection(2));
+            HomeButton("Words",311,9,128,Velvet,Paper,()=>OpenCollection(5));
+        }
         else{
             var gate=Label("Account required for custom look",-212,114,340,19,Mint);
             gate.enableAutoSizing=true;
@@ -306,13 +314,12 @@ public sealed partial class LocalDominoTable
                 OpenCreateAccount("Create a free account to customize your character and wardrobe.");
             });
         }
-        for(int i=0;i<4;i++){
+        if(!Session.SignedIn)for(int i=0;i<4;i++){
             int choice=i;
             float x=(i-1.5f)*167;
             Click(Box("Choose avatar "+i,x,18,116,116,i==Session.Avatar?Gold:Velvet),()=>{
                 if(savingLook || loading)return;
                 Session.ChooseAvatar(choice);
-                if(Session.SignedIn && character?.Length>=10){SaveCharacter(System.Array.Empty<int>(),0);return;}
                 Draw();
             });
             Portrait(i,x,18,100,true);

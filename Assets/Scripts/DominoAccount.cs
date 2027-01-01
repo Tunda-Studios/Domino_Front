@@ -3,8 +3,9 @@ using TMPro;
 
 public sealed partial class LocalDominoTable
 {
-    bool accountScreen, registering, submitting, showPassword;
-    string gameEndpoint, accountMessage, address="", alias="";
+    bool accountScreen, registering, submitting, showPassword, restoringLogin, restoreFailed;
+    string gameEndpoint, accountMessage, address="", alias="", verificationAddress;
+    int emailRequest;
     TMP_InputField passwordInput, confirmPasswordInput;
     TextMeshProUGUI passwordToggleLabel, confirmToggleLabel;
 
@@ -58,9 +59,56 @@ public sealed partial class LocalDominoTable
         return field;
     }
 
+    void BackToLogin()
+    {
+        // A pending resend may finish after the player returns to login.
+        if(submitting && verificationAddress==null)return;
+        emailRequest++;
+        submitting=registering=showPassword=false;
+        verificationAddress=accountMessage=null;
+        Draw();
+    }
+
+    void LoginBackButton(float x,float y,float width)
+    {
+        Click(Box("Go back to log in",x,y,width,64,Gold),BackToLogin);
+        float arrow=x-width/2+33;
+        Box("Back arrow",arrow,y,26,4,Dark);
+        for(int side=-1;side<=1;side+=2)
+            Box("Arrow tip",arrow-6,y+side*6,18,4,Dark).rectTransform.localRotation=Quaternion.Euler(0,0,side*45);
+        TableLine("Go back to log in",x+20,y,width-62,25,18,Dark,true);
+    }
+
+    void VerificationScreen()
+    {
+        Box("Verification border",0,0,788,590,Gold);
+        Box("Verification panel",0,0,780,582,Dark);
+        bool sent=Session.VerificationSent;
+        Label(sent?"Check your email":"Verify your email",0,222,730,44,Gold,true);
+        Label(sent?"We sent a verification link to":"We could not send the first verification link to",0,150,720,27,Paper);
+        TableLine(verificationAddress,0,104,714,30,16,Mint,true);
+        TableLine("Open the link to verify your account, then log in.",0,45,730,26,18,Paper);
+        TableLine("If you do not see it, check your junk or spam folder.",0,-4,736,25,18,Gold,true);
+        TableLine(accountMessage??"",0,-65,712,22,14,Mint);
+        HomeButton(submitting?"Requesting...":"Resend verification",0,-132,382,Velvet,Paper,
+            submitting?null:()=>RequestEmail(false));
+        LoginBackButton(0,-222,382);
+    }
+
     void AccountScreen()
     {
         passwordToggleLabel=confirmToggleLabel=null;
+        if(restoringLogin || restoreFailed){
+            Box("Saved sign-in",0,0,850,336,Dark);
+            Label(restoringLogin?"Restoring your account...":"Could not reconnect to your account.",0,73,810,32,Paper,true);
+            if(restoreFailed){
+                ActionButton("Retry",-266,-52,()=>RestoreAccount(Session));
+                ActionButton("Play offline",0,-52,()=>{accountScreen=restoreFailed=false;Offline();});
+                ActionButton("Sign out",266,-52,()=>{Session.ForgetDevice();restoreFailed=false;Draw();});
+            }
+            return;
+        }
+        if(verificationAddress!=null){VerificationScreen();return;}
         float panelH=registering?820:780;
         Box("Border",0,0,740,panelH,Gold);
         Box("Account panel",0,0,734,panelH-6,Dark);
@@ -83,11 +131,12 @@ public sealed partial class LocalDominoTable
         note.enableAutoSizing=true;
         note.fontSizeMin=15;
         ActionButton(submitting?"Please wait":registering?"Register":"Sign in",0,registering?-218:-200,()=>SubmitAccount());
-        ActionButton(registering?"Sign in":"Register",-147,registering?-300:-290,()=>{
+        if(registering)LoginBackButton(-153,-300,304);
+        else ActionButton("Register",-147,-290,()=>{
             if(submitting)return;
-            registering=!registering;showPassword=false;accountMessage=null;Draw();
+            registering=true;showPassword=false;accountMessage=null;Draw();
         });
-        ActionButton("Play as Guest",147,registering?-300:-290,()=>{if(!submitting) EnterTable();});
+        ActionButton("Play as Guest",registering?156:147,registering?-300:-290,()=>{if(!submitting) EnterTable();});
         if(Session!=null){
             float legalY=registering?-368:-354;
             var priv=Box("Privacy link",-96,legalY,170,34,Velvet);
@@ -114,14 +163,24 @@ public sealed partial class LocalDominoTable
             return;
         }
         var session=Session;
+        int request=++emailRequest;
         submitting=true;
         accountMessage="Requesting email...";
         Draw();
-        try { accountMessage=await session.RequestEmail(address.Trim(),reset); }
-        catch(System.Exception ex) {
-            accountMessage=ex is System.InvalidOperationException ? ex.Message : "Could not contact the account service.";
+        try {
+            string note=await session.RequestEmail(verificationAddress??address.Trim(),reset);
+            if(this && Session==session && request==emailRequest)accountMessage=note;
         }
-        finally { submitting=false; if(this && Session==session && accountScreen) Draw(); }
+        catch(System.Exception ex) {
+            if(this && Session==session && request==emailRequest)
+                accountMessage=ex is System.InvalidOperationException ? ex.Message : "Could not contact the account service.";
+        }
+        finally {
+            if(this && Session==session && request==emailRequest){
+                submitting=false;
+                if(accountScreen)Draw();
+            }
+        }
     }
 
     async void SubmitAccount()
@@ -144,7 +203,8 @@ public sealed partial class LocalDominoTable
         showPassword=false;
         var session=Session;
         try {
-            var request=session.SignIn(registering,address.Trim(),password,alias.Trim());
+            string submittedAddress=address.Trim();
+            var request=session.SignIn(registering,submittedAddress,password,alias.Trim());
             password="";
             Draw();
             await request;
@@ -156,9 +216,10 @@ public sealed partial class LocalDominoTable
                 EnterTable();
                 RequestPushRegistration();
             }
-            else {
+            else if(session.VerificationSent || session.VerificationEmailFailed){
                 registering=false;
-                accountMessage="Check your email to activate your account, then sign in.";
+                address=verificationAddress=submittedAddress;
+                accountMessage=session.VerificationSent?null:"Tap Resend verification to try again.";
             }
         }
         catch(System.Exception ex) {
@@ -177,7 +238,7 @@ public sealed partial class LocalDominoTable
         if(Session.Queued && !Session.Expired){Draw();Notify("Stop Queue before signing out.");return;}
         submitting=true;
         try { await Session.Logout(); }
-        catch(System.Exception) { roomHint="Could not sign out. Retry when connected.";Draw();return; }
+        catch(System.Exception) { if(this)Notify("Signed out on this device. Server unavailable."); }
         finally { submitting=false; }
         if(!this)return;
         CloseCheckout();
@@ -228,14 +289,37 @@ public sealed partial class LocalDominoTable
         home=claimed=false;
         schedule=null;
         resetTime=0;
-        accountMessage=error=null;
+        emailRequest++;
+        verificationAddress=accountMessage=error=null;
         registeredPushUser=null;
         showPassword=false;
         stoppingQueue=false;
         Session=new DominoSession(gameEndpoint,ApplyServer,TableRequestFailed);
-        Session.Prewarm();
         accountScreen=true;
+        RestoreAccount(Session);
+    }
+
+    async void RestoreAccount(DominoSession source)
+    {
+        if(restoringLogin || source==null)return;
+        restoringLogin=true;
+        restoreFailed=false;
         Draw();
+        try{
+            bool restored=await source.RestoreLogin();
+            if(!this || source!=Session)return;
+            if(restored){
+                EnterTable();
+                RequestPushRegistration();
+            }else source.Prewarm();
+        }catch(System.Exception){
+            if(this && Session==source)restoreFailed=true;
+        }finally{
+            if(this && Session==source){
+                restoringLogin=false;
+                if(accountScreen)Draw();
+            }
+        }
     }
 
     void EnterTable()

@@ -14,6 +14,103 @@ public sealed partial class LocalDominoTable
     CutthroatMatch lastLocalBlock;
     int lastOfflineBlockRound;
 
+    // A draw is one server move. Only its presentation is staggered.
+    const float StockInterval=.5f;
+    CutthroatMatch stockMatch;
+    int stockSeat, stockAmount, stockSound;
+    float stockStart;
+    bool DrawingStock => stockMatch!=null && stockMatch==Game && Animations &&
+        Time.unscaledTime-stockStart<stockAmount*StockInterval;
+
+    const float StockLane=124;
+    Vector2 StockOrigin => new Vector2((StockLane-w)*.5f,50);
+    bool CanDrawStock => Session!=null && Game!=null && !Game.Finished && Game.Stock>0 &&
+        Game.Turn==0 && !dealing && !DrawingStock && !finishing && !Game.CanPlay(0);
+
+    void RequestStock()
+    {
+        if(!CanDrawStock || Session.Busy || dragFace || gameSettings || HasRecap)return;
+        if(!Animations)PlaySfx(DominoSfxKind.Draw);
+        Session.Request("draw");
+    }
+
+    // This lane is outside the chain and its drop targets, even after a bend.
+    System.Action<int> DrawStockPile(int count)
+    {
+        var origin=StockOrigin;
+        bool ready=CanDrawStock;
+        var panel=Box("Boneyard",origin.x,origin.y-14,100,158,ready?Gold:Dark);
+        if(ready)Click(panel,RequestStock);
+        var backs=new Image[3];
+        for(int i=2;i>=0;i--)
+            backs[i]=Box("Stock back",origin.x+i*4,origin.y+i*3,50,100,Color.white,art.Back(0));
+        var caption=TableLine("",origin.x,origin.y-71,94,19,14,ready?Dark:Mint,true);
+        void ShowCount(int left)
+        {
+            for(int i=0;i<backs.Length;i++)backs[i].enabled=i<left;
+            caption.text=(ready?"Draw ":"Stock ")+left;
+        }
+        ShowCount(count);
+        return ShowCount;
+    }
+
+    void PrepareStockDraw(CutthroatMatch before,int seat,int amount)
+    {
+        stockMatch=null;
+        if(!Animations || before==null || before.Finished || before.Round!=Game.Round ||
+           before.Seats!=Game.Seats || seat<0 || seat>=Game.Seats || before.Turn!=seat ||
+           before.Board.Count!=Game.Board.Count || amount<1 || before.Stock-Game.Stock!=amount ||
+           Game.Count(seat)-before.Count(seat)!=amount || (seat==0 && Game.Hands[0].Count!=Game.Count(0)))return;
+        if(blitz && !Game.Finished && Game.Turn==0 && blitzEnd-Time.realtimeSinceStartupAsDouble<amount*StockInterval+3)return;
+        stockMatch=Game;
+        stockSeat=seat;
+        stockAmount=amount;
+        stockSound=-1;
+        stockStart=Time.unscaledTime;
+        if(!multiplayer && Game.Turn!=0)nextMove=stockStart+amount*StockInterval+.4f;
+        if(knockedSeat>=0)knockedUntil+=amount*StockInterval;
+    }
+
+    IEnumerator AnimateStockDraw(Image[] tiles,TextMeshProUGUI seatInfo,System.Action<int> showCount)
+    {
+        var stage=root;
+        var match=Game;
+        var status=TableLine("",0,-h/2+263,w-60,27,16,Gold,true);
+        var origin=StockOrigin;
+        var targets=new Vector2[tiles.Length];
+        for(int i=0;i<tiles.Length;i++){
+            targets[i]=tiles[i].rectTransform.anchoredPosition;
+            tiles[i].rectTransform.SetAsLastSibling();
+            tiles[i].enabled=false;
+        }
+        // A redraw (e.g. rotation) resumes the same clock on a fresh canvas.
+        int current=-1;
+        while(stage && stage==root && Game==match && DrawingStock){
+            float progress=(Time.unscaledTime-stockStart)/StockInterval;
+            int index=Mathf.Min(tiles.Length-1,(int)progress);
+            if(current!=index){
+                for(int i=current+1;i<=index;i++)tiles[i].enabled=true;
+                for(int i=Mathf.Max(current,0);i<index;i++)tiles[i].rectTransform.anchoredPosition=targets[i];
+                current=index;
+                int remaining=tiles.Length-index-1;
+                showCount(match.Stock+remaining);
+                status.text=(stockSeat==0?"Drawing":Names[stockSeat]+" draws")+"  "+(index+1)+" / "+tiles.Length;
+                if(seatInfo)seatInfo.text=Score(stockSeat)+"   /   "+(match.Count(stockSeat)-remaining)+" tiles";
+                if(stockSound<index){
+                    stockSound=index;
+                    PlaySfx(DominoSfxKind.Draw);
+                }
+            }
+            float u=Mathf.SmoothStep(0,1,(progress-index)/.8f);
+            tiles[index].rectTransform.anchoredPosition=Vector2.Lerp(origin,targets[index],u)+Vector2.up*(32*Mathf.Sin(u*Mathf.PI));
+            yield return null;
+        }
+        if(stage && stage==root && Game==match){
+            stockMatch=null;
+            Draw();
+        }
+    }
+
     void CheckDeal()
     {
         if(Game==null || Game.Finished || Game.Board.Count>0 || !Animations){
@@ -156,8 +253,9 @@ public sealed partial class LocalDominoTable
             }
         }
         for(int i=dealt;i<28;i++){
-            targets[i]=new Vector2(-w*.5f+84+(i-dealt)*1.6f,22+(i-dealt)*1.4f);
-            widths[i]=38;
+            int layer=Mathf.Min(2,27-i);
+            targets[i]=StockOrigin+new Vector2(layer*4,layer*3);
+            widths[i]=50;
         }
         for(int i=0;i<28;i++)backs[i]=Box("Deal "+i,0,0,36,72,Color.white,art.Back(0));
         var status=Label("Shuffling",0,-h/2+242,640,25,Gold,true);

@@ -38,7 +38,7 @@ public sealed partial class LocalDominoTable
 
     void GoHome()
     {
-        if(Session==null || (!Session.Queued && (Session.Busy || loading)))return;
+        if(Session==null || (!Session.Queued && Session.Busy))return;
         home=true;
         rooms=browsingLobby=showroom=placementShop=clothesShop=rubyShop=false;
         selectedFriends.Clear();pendingInviteCodes.Clear();
@@ -47,6 +47,22 @@ public sealed partial class LocalDominoTable
         roomHint=null;
         selected=null;
         if(loading)Draw();else Wallet();
+    }
+
+    // A background response must not destroy a pressed menu button before pointer-up.
+    void RefreshAfterBackgroundLoad()
+    {
+        if(inboxOpen || finishing)return;
+        if((home || rooms) && (Input.touchCount>0 || Input.GetMouseButton(0)))
+            StartCoroutine(RefreshAfterRelease(root));
+        else Draw();
+    }
+
+    System.Collections.IEnumerator RefreshAfterRelease(RectTransform menu)
+    {
+        while(menu && root==menu && (Input.touchCount>0 || Input.GetMouseButton(0)))yield return null;
+        yield return null;
+        if(menu && root==menu && !inboxOpen && !finishing)Draw();
     }
 
     void HomeButton(string title,float x,float y,float width,Color fill,Color ink,UnityEngine.Events.UnityAction action)

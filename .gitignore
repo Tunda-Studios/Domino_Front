@@ -123,3 +123,7 @@ Thumbs.db
 !/Assets/TextMesh Pro/Shaders.meta
 !/Assets/TextMesh Pro/Resources/Fonts & Materials.meta
 !/Assets/TextMesh Pro/Resources/Style Sheets.meta
+
+!Assets/Plugins/Android.meta
+!Assets/Plugins/Android/DominoDeviceLogin.java.meta
+!Assets/Plugins/iOS/DominoDeviceLogin.mm.meta

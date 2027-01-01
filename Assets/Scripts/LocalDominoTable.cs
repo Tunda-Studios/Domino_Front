@@ -186,6 +186,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     {
         if (rubyShop) { rubyShop=false; notice=null; Draw(); return; }
         if (previewTheme>=0) { previewTheme=-1; confirm=confirmPlacement=-1; notice=null; Draw(); return; }
+        if(InCollection){CloseCollection();return;}
         if(loading)return;
         if(Session==null){ PlayerPrefs.SetString(ThemeKey,string.Join(",",themes)); PlayerPrefs.Save(); }
         editing=-1;
@@ -213,7 +214,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
     void ThemeMenu()
     {
         if (previewTheme>=0) { ThemePreview(); return; }
-        bool flags=Session!=null && sets?.Count>DominoArt.FirstFlag;
+        bool flags=!InCollection && Session!=null && sets?.Count>DominoArt.FirstFlag;
         if(!flags)tileGroup=0;
         if(flags){
             for(int i=0;i<TileGroups.Length;i++){
@@ -223,10 +224,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 Label(TileGroups[i],tx,205,96,20,i==tileGroup?Dark:Paper,true);
                 Click(tab,()=>{if(!loading){tileGroup=group;notice=null;Draw();}});
             }
-        }else Label("Your dominoes   /   Tap any set to preview, buy, or equip",0,214,850,22,Mint);
+        }else Label(InCollection?"My tiles   /   Tap a set to preview or equip":"Your dominoes   /   Tap any set to preview, buy, or equip",0,214,850,22,Mint);
         var visible=new System.Collections.Generic.List<int>();
         for (int theme=0;theme<DominoArt.Titles.Length;theme++)
-            if (TileGroup(theme)==tileGroup && (Session==null ? Owns(theme) : Visible(sets,theme))) visible.Add(theme);
+            if ((InCollection || TileGroup(theme)==tileGroup) && ThemeShown(theme)) visible.Add(theme);
         const int cols=5;
         const float stepX=164f, cardW=154f, cardH=198f, stepY=212f, topPad=12f, bottomPad=14f;
         float scrollTop=flags?172f:192f;
@@ -264,6 +265,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         ActionButton(home?"< Back":"To table",0,-289,Resume);
     }
 
+    bool ThemeShown(int id) => Session==null ? Owns(id) : Visible(sets,id) && (!InCollection || Owns(id));
+
     string ThemeCost(int id) => themePrices[id]+" "+(string)sets[id]["currency"];
 
     void OpenSample(int id)
@@ -295,7 +298,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             Click(Box("Browse "+step,step*355,50,88,88,Dark),()=>{
                 int next=id;
                 do { next=(next+offset+DominoArt.Titles.Length)%DominoArt.Titles.Length; }
-                while(!(Session==null ? Owns(next) : Visible(sets,next)) && next!=id);
+                while(!ThemeShown(next) && next!=id);
                 OpenSample(next);
             });
             Label(step<0 ? "<" : ">",step*355,53,80,43,Paper,true);
@@ -317,6 +320,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             });
             return;
         }
+        if(InCollection)return;
         ActionButton(Session==null ? "Offline" : loading ? "Loading..." : "Buy set",152,-252,()=>{
             if (Session==null || loading || !walletReady) return;
             notice=null;
@@ -509,7 +513,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 var seatBox=Box("Seat "+i,x,80,176,182,new Color32(19,65,69,255));
                 if(i<seated){
                     Box("Player "+i,x,102,48,96,Color.white,art.Back(matchRule=="teams"?0:themes[i]));
-                    Label(matchRule=="teams" && i==2 ? Names[i]+" (Partner)" : Names[i],x,21,169,22,matchRule=="teams" && i==2 ? Gold : Paper,true);
+                    TableLine(matchRule=="teams" && i==2 ? Names[i]+" (Partner)" : Names[i],x,21,169,22,10,matchRule=="teams" && i==2 ? Gold : Paper,true);
                 } else {
                     if(!quickRoom) Click(seatBox,OpenFriends);
                     Label("+",x,102,154,48,quickRoom?Mint:Gold,true);
@@ -789,7 +793,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         quickRoom=(bool?)state["quick"]??false;
         if(wasQueued && !waiting){
             stoppingQueue=false;
-            home=rooms=profileOpen=wardrobeOpen=deleteOpen=blockedOpen=statsOpen=false;
+            home=rooms=profileOpen=deleteOpen=blockedOpen=statsOpen=false;
             friendsOpen=addingFriend=helpOpen=inboxOpen=dailyPopup=false;
             inboxRequest++;
             showroom=wordShop=placementShop=clothesShop=rubyShop=checkout=finishing=false;
@@ -833,7 +837,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         host=local==0;
         for(int i=0;i<seated;i++){
             string name=(string)players[(local+i)%seated]["displayName"]??"Player";
-            Names[i]=i==0?"You":name.Substring(0,System.Math.Min(10,name.Length)).Replace("<","");
+            Names[i]=i==0?"You":name.Replace("<","");
             seatLooks[i]=multiplayer?players[(local+i)%seated]["character"]?.ToObject<int[]>():null;
             if(multiplayer){
                 themes[i]=Mathf.Clamp((int?)players[(local+i)%seated]["theme"]??0,0,DominoArt.Titles.Length-1);
@@ -904,6 +908,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if(waiting || expired){Game=null;knockedSeat=-1;currentNudge=null;nudgeCooldownEnd=0;nudging=false;Draw();return;}
         deadline=state["turnDeadline"]==null?"":state["turnDeadline"].ToObject<System.DateTime>().ToLocalTime().ToString("MMM d HH:mm");
         if(sameTurn && Game!=null) { if(!finishing) Draw();return; }
+        var previousMatch=Game;
         Game = new CutthroatMatch(state);
         roundPaid=(int?)state["lastReward"];
         winPaid=(int?)state["lastBonus"];
@@ -932,6 +937,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         }
         else knockedSeat = -1;
         nextMove = Time.unscaledTime + (Game.IsTeams && lastSeat == 2 && lastPlacedTile ? 1.25f : .65f);
+        // Empty stock may append one or more automatic passes after the draw.
+        if(playing && !changed && Session.Revision>=0 && previousMatch.Stock>Game.Stock && !home && !rooms &&
+           !HasRecap && !gameSettings && !helpOpen && !friendsOpen && !inboxOpen && !finishing)
+            PrepareStockDraw(previousMatch,previousMatch.Turn,previousMatch.Stock-Game.Stock);
         // Keep incoming moves during a shop preview. Its completion redraws the current game.
         if(finishing && (showroom || placementShop)) return;
         if (playing && !HasRecap && !rooms && last!=null && editing<0 && !showroom && !placementShop && !clothesShop && !rubyShop) FinishOrDraw((string)last["side"]=="left",Game.Board.Count==previousCount+1 && last["tile"]?["left"]!=null);
@@ -1212,6 +1221,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             Session.Tick();
             UpdateQueueStatus();
         }
+        if(accountScreen && (registering || verificationAddress!=null) && Input.GetKeyDown(KeyCode.Escape)){BackToLogin();return;}
         if(confirmOfflineEnd && Input.GetKeyDown(KeyCode.Escape)){confirmOfflineEnd=false;Draw();return;}
         if(chatPanel && Input.GetKeyDown(KeyCode.Escape)){CloseChat();return;}
         if(helpOpen && Input.GetKeyDown(KeyCode.Escape)){CloseHelp();return;}
@@ -1419,6 +1429,17 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         return label;
     }
 
+    TextMeshProUGUI TableLine(string text,float x,float y,float width,float size,float minSize,Color color,bool bold=false)
+    {
+        var line=Label(text,x,y,width,size,color,bold);
+        line.richText=false;
+        line.fontSizeMax=size;
+        line.fontSizeMin=minSize;
+        line.enableAutoSizing=true;
+        line.overflowMode=TextOverflowModes.Ellipsis;
+        return line;
+    }
+
     void Click(Image img,UnityEngine.Events.UnityAction action)
     {
         img.raycastTarget = true;
@@ -1506,6 +1527,9 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         if (Game==null) { Label("Connecting to server...",0,0,w-40,34,Paper,true); return; }
         if (!finishing && (showroom || placementShop || clothesShop || editing>=0 || rubyShop)) { Merchant(); return; }
         if (showroom || placementShop || clothesShop || rubyShop) return;
+        bool drawingStock=DrawingStock;
+        Image[] stockTiles=drawingStock ? new Image[stockAmount] : null;
+        TextMeshProUGUI drawingSeatInfo=null;
         float top = h/2;
         Box("Header",0,top-38,w+60,76,Dark);
         Box("Emblem",50-w/2,top-38,25,50,Color.white,art.Face(2,3,themes[0])).rectTransform.localRotation = Quaternion.Euler(0,0,15);
@@ -1536,7 +1560,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         else
         {
             string activeRule = Game.MatchRule == "cutthroat" ? "Cut-Throat" : "First to " + Game.TargetWins;
-            var headerRule = Label(multiplayer ? "R" + Game.Round + " / " + activeRule : Game.Seats < 4 ? "R" + Game.Round + " / Stock " + Game.Stock + " / " + activeRule : "Round " + Game.Round + "  /  " + activeRule, multiplayer ? -67 : 24, top - 38, multiplayer ? 140 : 340, multiplayer ? 16 : 22, Mint);
+            var headerRule = Label(multiplayer ? "R" + Game.Round + " / " + activeRule : Game.Seats < 4 && !drawingStock ? "R" + Game.Round + " / Stock " + Game.Stock + " / " + activeRule : "Round " + Game.Round + "  /  " + activeRule, multiplayer ? -67 : 24, top - 38, multiplayer ? 140 : 340, multiplayer ? 16 : 22, Mint);
             headerRule.enableAutoSizing = true;
             headerRule.fontSizeMin = 12;
         }
@@ -1547,7 +1571,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         });
         if(gameSettings){GameSettingsScreen();return;}
         CheckDeal();
-        bool showSix = Game.Finished && Game.MatchOver && Game.SixedSeats.Count > 0 && !finishing;
+        bool showSix = !drawingStock && Game.Finished && Game.MatchOver && Game.SixedSeats.Count > 0 && !finishing;
         bool localSixed = showSix && Game.IsSixed(0);
         float span = Mathf.Min(460,(w-64)/(Game.Seats-1));
         for (int i=1;i<Game.Seats;i++)
@@ -1558,23 +1582,20 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             int count=Game.Count(i);
             if (isPartner && !active) Box("Partner Rim "+i,x,top-155,span-8,142,Mint);
             Box("Seat "+i,x,top-155,span-14,136,active ? Gold : Dark);
-            bool hasLook=multiplayer && seatLooks[i]?.Length>=10;
+            float textX=x+(multiplayer?25:0);
+            float textW=span-(multiplayer?76:26);
             string seatTitle = isPartner
                 ? Names[i]+"  (PARTNER)"
                 : Game.IsTeams ? Names[i] : Names[i]+"  /  "+DominoArt.Titles[themes[i]];
-            var title=Label(seatTitle,x+(hasLook?22:0),top-106,span-(hasLook?90:30),22,active ? Dark : (isPartner ? Gold : Paper),true);
-            title.enableAutoSizing=true;
-            title.fontSizeMin=14;
-            title.overflowMode=TMPro.TextOverflowModes.Ellipsis;
-            bool revealBlocked = Game.IsBlocked && Game.Hands[i]!=null && Game.Hands[i].Count>0;
+            TableLine(seatTitle,textX,top-106,textW,22,12,active ? Dark : (isPartner ? Gold : Paper),true);
+            bool revealBlocked = !drawingStock && Game.IsBlocked && Game.Hands[i]!=null && Game.Hands[i].Count>0;
             int pipTotal = revealBlocked ? Game.PipTotal(i) : -1;
             string subInfo = pipTotal>=0
                 ? Score(i)+"   /   "+pipTotal+(pipTotal==1 ? " pip" : " pips")
                 : Score(i)+"   /   "+count+(count==1 ? " tile" : " tiles");
             if(revealBlocked && showSix && Game.IsSixed(i))subInfo="GOT SIX!  /  "+subInfo;
-            var seatInfo=Label(subInfo,x+(hasLook?22:0),top-132,span-(hasLook?90:26),19,active ? Dark : (revealBlocked && Game.Winner==i ? Gold : Mint),revealBlocked && Game.Winner==i);
-            seatInfo.enableAutoSizing=true;
-            seatInfo.fontSizeMin=12;
+            var seatInfo=TableLine(subInfo,textX,top-132,textW,19,12,active ? Dark : (revealBlocked && Game.Winner==i ? Gold : Mint),revealBlocked && Game.Winner==i);
+            if(drawingStock && stockSeat==i)drawingSeatInfo=seatInfo;
             if(multiplayer)Character(seatLooks[i],x-span*.5f+36,top-119,44,true);
             if(dealing)continue;
             int tileCount = revealBlocked ? Game.Hands[i].Count : count;
@@ -1593,7 +1614,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 {
                     tileSprite = art.Back(Game.IsTeams ? 0 : themes[i]);
                 }
-                Box("Seat "+i+(revealBlocked ? " face " : " back ")+j,tileX,top-181,width,width*2,Color.white,tileSprite);
+                var seatTile=Box("Seat "+i+(revealBlocked ? " face " : " back ")+j,tileX,top-181,width,width*2,Color.white,tileSprite);
+                if(drawingStock && stockSeat==i && j>=tileCount-stockAmount)stockTiles[j-(tileCount-stockAmount)]=seatTile;
             }
             if(!revealBlocked && showSix && Game.IsSixed(i))
             {
@@ -1604,7 +1626,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 sLabel.enableAutoSizing=true;
                 sLabel.fontSizeMin=13;
             }
-            else if(!Game.Finished && i==knockedSeat && Time.unscaledTime<knockedUntil)
+            else if(!drawingStock && !Game.Finished && i==knockedSeat && Time.unscaledTime<knockedUntil)
             {
                 float badgeW=Mathf.Min(180,span-36);
                 Box("Knocked "+i,x,top-181,badgeW,40,Plum);
@@ -1614,17 +1636,17 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
         }
 
-        bool showBreakout=Game.Finished && Game.MatchOver && Game.EveryoneBrokeOut && Game.SixedSeats.Count==0 && !finishing;
+        bool showBreakout=!drawingStock && Game.Finished && Game.MatchOver && Game.EveryoneBrokeOut && Game.SixedSeats.Count==0 && !finishing;
         float bannerSpace=showSix || showBreakout ? 132f : 0f;
-        if(!dealing)DrawBoard(36+bannerSpace*.5f,h-556-bannerSpace);
+        bool showStock=!dealing && (drawingStock || (!Game.Finished && Game.Stock>0));
+        if(!dealing)DrawBoard(36+bannerSpace*.5f,h-556-bannerSpace,showStock ? StockLane : 0);
+        var updateStock=showStock ? DrawStockPile(Game.Stock+(drawingStock ? stockAmount : 0)) : null;
         float bottom = -top;
         Box("Rack",0,bottom+108,w+60,216,Dark);
         Box("Rail",0,bottom+216,w+60,3,localSixed ? SixRedBright : Gold);
-        float rackTitleW = localSixed ? (Session!=null ? Mathf.Min(420,Mathf.Max(140,w-500)) : Mathf.Min(560,Mathf.Max(140,w-440))) : 560;
-        string localPipText = Game.IsBlocked && Game.PipTotal(0)>=0 ? "    /    "+Game.PipTotal(0)+(Game.PipTotal(0)==1 ? " pip" : " pips") : "";
-        var rackTitle=Label((Session?.DisplayName??"YOU")+"    /    "+DominoArt.Titles[themes[0]]+"    /    "+Score(0)+localPipText,0,bottom+197,rackTitleW,22,localSixed ? SixRedBright : Gold,true);
-        rackTitle.enableAutoSizing=true;
-        rackTitle.fontSizeMin=13;
+        float rackTitleW = Mathf.Min(800,w-(localSixed && Session!=null ? 512 : 452));
+        string localPipText = !drawingStock && Game.IsBlocked && Game.PipTotal(0)>=0 ? "    /    "+Game.PipTotal(0)+(Game.PipTotal(0)==1 ? " pip" : " pips") : "";
+        TableLine((Session?.DisplayName??"YOU")+"    /    "+DominoArt.Titles[themes[0]]+"    /    "+Score(0)+localPipText,0,bottom+197,rackTitleW,22,12,localSixed ? SixRedBright : Gold,true);
         if(localSixed)
         {
             float badgeX = Session!=null ? -w/2+159 : w/2-115;
@@ -1635,7 +1657,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             sLabel.enableAutoSizing=true;
             sLabel.fontSizeMin=11;
         }
-        else if(!Game.Finished && knockedSeat==0 && Time.unscaledTime<knockedUntil)
+        else if(!drawingStock && !Game.Finished && knockedSeat==0 && Time.unscaledTime<knockedUntil)
         {
             Box("Knocked 0",w/2-115,bottom+195,190,34,Plum);
             var kLabel=Label("YOU KNOCKED!",w/2-115,bottom+195,178,19,Gold,true);
@@ -1651,7 +1673,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         for (int i=0;i<hand.Count;i++)
         {
             Domino t = hand[i];
-            bool legal = !Game.Finished && Game.Turn == 0 && (Game.Fits(t,true) || Game.Fits(t,false));
+            bool legal = !drawingStock && !Game.Finished && Game.Turn == 0 && (Game.Fits(t,true) || Game.Fits(t,false));
             float x = (i-(hand.Count-1)*.5f)*step;
             float y = bottom+87+(t==selected ? 10 : legal && hints ? 7 : 0);
             if (t==selected && movingToDragLayer){
@@ -1660,7 +1682,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
             if (legal && (hints || t==selected)) Box("Legal move",x,y,Mathf.Min(step-2,unit+12),unit*2+12,t==selected ? Mint : Gold);
             int tileTheme = Game.IsTeams && t.skin >= 0 && t.skin < themes.Length ? themes[t.skin] : themes[0];
-            var face = Box("Hand "+t,x,y,unit,unit*2,!hints || legal || Game.Turn!=0 ? Color.white : new Color(.72f,.72f,.72f,1),art.Face(t.left,t.right,tileTheme));
+            var face = Box("Hand "+t,x,y,unit,unit*2,drawingStock || !hints || legal || Game.Turn!=0 ? Color.white : new Color(.72f,.72f,.72f,1),art.Face(t.left,t.right,tileTheme));
+            if(drawingStock && stockSeat==0 && i>=hand.Count-stockAmount)stockTiles[i-(hand.Count-stockAmount)]=face;
             if (legal)
             {
                 if(hints) Box("Move marker",x,bottom+7,Mathf.Min(42,unit),7,t==selected ? Mint : Gold);
@@ -1668,6 +1691,10 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
         }
 
+        if(drawingStock){
+            StartCoroutine(AnimateStockDraw(stockTiles,drawingSeatInfo,updateStock));
+            return;
+        }
         float bar = bottom+263;
         if (finishing) return;
         if (Game.Finished)
@@ -1702,9 +1729,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                     Box("SixLove border", 0, bannerY, bannerW + 10, bannerH + 10, localSixed ? SixRedBright : Gold);
                     if (!localSixed) Box("SixLove trim", 0, bannerY, bannerW + 2, bannerH + 2, Oak);
                     Box("SixLove panel", 0, bannerY, localSixed ? bannerW : bannerW - 6, localSixed ? bannerH : bannerH - 6, localSixed ? SixRed : Gold);
-                    var sixHead = Label(headline, 0, bannerY + 18, bannerW - 36, 40, localSixed ? Paper : Dark, true);
-                    sixHead.enableAutoSizing = true;
-                    sixHead.fontSizeMin = 20;
+                    TableLine(headline,0,bannerY+18,bannerW-36,40,12,localSixed ? Paper : Dark,true);
                     var sixSub = Label(subtitle, 0, bannerY - 26, bannerW - 36, 22, localSixed ? SixRedTint : Oak, true);
                     sixSub.enableAutoSizing = true;
                     sixSub.fontSizeMin = 14;
@@ -1730,37 +1755,33 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 Game.IsTeams
                     ? ((Game.Winner==0 || Game.Winner==2 ? "Your team wins" : "Opponents win")+(Game.MatchOver ? " the match!" : " the round!"))
                     : ((Game.Winner==0 ? "You win" : Names[Game.Winner]+" wins")+(Game.MatchOver ? " the match!" : " the round!"));
-            float resX = Game.MatchOver ? -195 : -135;
-            float resW = Game.MatchOver ? 390 : 500;
-            var resLabel = Label(result,resX,bar+7,resW,32,Paper,true);
-            resLabel.enableAutoSizing=true;
-            resLabel.fontSizeMin=18;
-            resLabel.overflowMode=TextOverflowModes.Ellipsis;
+            // Keep the full button group outside the winner and phrase column.
+            bool twoButtons=Game.MatchOver && (Session!=null || gameEndpoint!=null);
+            float buttonsW=twoButtons ? 190+24+156 : 235;
+            float rowW=Mathf.Min(1100,w-48);
+            float buttonLeft=rowW/2-buttonsW;
+            float resW=rowW-buttonsW-28;
+            float resX=(resW-rowW)/2;
+            TableLine(result,resX,bar+10,resW,32,14,Paper,true);
             if (Game.Winner>=0 && Game.Count(Game.Winner)>0)
-            {
-                var subLabel = Label("Blocked  /  Lowest pip total",resX,bar-25,Game.MatchOver ? 390 : 490,22,Mint);
-                if (Game.MatchOver) { subLabel.enableAutoSizing=true; subLabel.fontSizeMin=14; }
-            }
+                TableLine("Blocked  /  Lowest pip total",resX,bar-24,resW,22,14,Mint);
             else if (Game.Winner>=0)
-            {
-                var subLabel = Label(WinningWord(Game.Winner),resX,bar-25,Game.MatchOver ? 390 : 490,22,Gold,true);
-                if (Game.MatchOver) { subLabel.enableAutoSizing=true; subLabel.fontSizeMin=14; }
-            }
+                TableLine(WinningWord(Game.Winner),resX,bar-24,resW,22,14,Gold,true);
             if (Session!=null)
                 Label("+"+((roundPaid??reward)+((Game.Winner==0 || (Game.IsTeams && Game.Winner==2)) ? (winPaid??bonus) : 0))+" Coins",w/2-109,bottom+195,206,22,Gold,true);
             if (Game.MatchOver)
             {
-                if (Session != null || gameEndpoint != null)
+                if (twoButtons)
                 {
-                    HomeButton("Play again",125,bar,190,Gold,Dark,()=>ShowMatchEndAdThen(PlayAgain));
-                    HomeButton(Session != null ? "Lobby" : "Sign in",327,bar,156,Velvet,Paper,()=>ShowMatchEndAdThen(GoToLobby));
+                    HomeButton("Play again",buttonLeft+95,bar,190,Gold,Dark,()=>ShowMatchEndAdThen(PlayAgain));
+                    HomeButton(Session != null ? "Lobby" : "Sign in",rowW/2-78,bar,156,Velvet,Paper,()=>ShowMatchEndAdThen(GoToLobby));
                 }
                 else
                 {
-                    HomeButton("Play again",185,bar,235,Gold,Dark,()=>ShowMatchEndAdThen(PlayAgain));
+                    HomeButton("Play again",buttonLeft+buttonsW/2,bar,235,Gold,Dark,()=>ShowMatchEndAdThen(PlayAgain));
                 }
             }
-            else ActionButton("Next round",185,bar,Continue);
+            else ActionButton("Next round",buttonLeft+buttonsW/2,bar,Continue);
         }
         else if (selected!=null)
         {
@@ -1771,7 +1792,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         else if (Game.Turn == 0 && !Game.CanPlay(0))
         {
             Label("No matching tile",-135,bar,360,30,Paper);
-            if(Game.Stock>0)ActionButton("Draw",145,bar,()=>{PlaySfx(DominoSfxKind.Draw);Session.Request("draw");});
+            if(Game.Stock>0)ActionButton("Draw",145,bar,RequestStock);
             else ActionButton("Knock",145,bar,()=>{knockedSeat=0;knockedUntil=Time.unscaledTime+2.8f;PlaySfx(DominoSfxKind.Pass);Play(null,false);});
         }
         else
@@ -1791,12 +1812,8 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                     : "Nudge";
                 float hintX = -110;
                 float hintW = Mathf.Min(480, w - 320);
-                var hintLbl = Label(hint, hintX, bar + 9, hintW, 28, Paper, true);
-                hintLbl.enableAutoSizing = true;
-                hintLbl.fontSizeMin = 16;
-                var recentLbl = Label(recent, hintX, bar - 24, hintW, 21, Mint);
-                recentLbl.enableAutoSizing = true;
-                recentLbl.fontSizeMin = 13;
+                TableLine(hint,hintX,bar+9,hintW,28,16,Paper,true);
+                TableLine(recent,hintX,bar-24,hintW,21,13,Mint);
                 float nudgeX = Mathf.Min(260, w / 2 - 118);
                 nudgeBg = Box("Nudge", nudgeX, bar, 196, 54, nudgeClickable ? Gold : new Color32(28, 66, 71, 255));
                 if (nudgeClickable) Click(nudgeBg, SendNudge);
@@ -1807,20 +1824,20 @@ public sealed partial class LocalDominoTable : MonoBehaviour
             }
             else
             {
-                Label(hint,0,bar+9,w-40,30,Paper,true);
-                Label(recent,0,bar-24,w-40,22,Mint);
+                TableLine(hint,0,bar+9,w-40,30,16,Paper,true);
+                TableLine(recent,0,bar-24,w-40,22,13,Mint);
             }
         }
         MaybeShowModeTip();
     }
 
-    void DrawBoard(float center,float height)
+    void DrawBoard(float center,float height,float leftLane)
     {
         int n = Game.Board.Count;
         if (n==0)
         {
-            if(selected!=null) Target(0,center,true,Vector2.zero,0,true);
-            else Label(Game.Winner<0 ? Game.OpeningLeft+" | "+Game.OpeningRight+" opens" : Names[Game.Turn]+" to open",0,center,w-50,44,Paper,true);
+            if(selected!=null) Target(leftLane*.5f,center,true,Vector2.zero,0,true);
+            else TableLine(Game.Winner<0 ? Game.OpeningLeft+" | "+Game.OpeningRight+" opens" : Names[Game.Turn]+" to open",leftLane*.5f,center,w-leftLane-50,44,18,Paper,true);
             return;
         }
         // Measure in tile widths. Each bend connects the outer pips of two rows.
@@ -1858,7 +1875,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
                 minY=Mathf.Min(minY,y-dy-(i==n-1 && connector ? .9f : 0f));
                 maxY=Mathf.Max(maxY,y+dy);
             }
-            float candidate=Mathf.Min(94,(w-180)/(maxX-minX),height/(maxY-minY));
+            float candidate=Mathf.Min(94,(w-leftLane-180)/(maxX-minX),height/(maxY-minY));
             if(candidate<=s) continue;
             s=candidate;
             columns=c;
@@ -1868,7 +1885,7 @@ public sealed partial class LocalDominoTable : MonoBehaviour
         for(int i=0;i<n;i++)
         {
             bool reverse=i/(columns+1)%2==1, bend=i%(columns+1)==columns;
-            float x=best[i].x*s, y=center+best[i].y*s;
+            float x=leftLane*.5f+best[i].x*s, y=center+best[i].y*s;
             var t=Game.Board[i];
             float reach=(bend ? .5f : HalfWidth(i))*s;
             int tileTheme = Game.IsTeams && t.skin >= 0 && t.skin < themes.Length ? themes[t.skin] : themes[int.Parse(t.ownerId)];

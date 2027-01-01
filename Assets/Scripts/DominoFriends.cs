@@ -40,7 +40,7 @@ public sealed partial class LocalDominoTable
                 enteredCode="";
                 addingFriend=false;
             }
-            if(!addingFriend && (changed || action!=null) && (friendsOpen || home || waiting) && !finishing)Draw();
+            if(!addingFriend && (changed || action!=null) && (friendsOpen || home || waiting))RefreshAfterBackgroundLoad();
         } catch(System.Exception ex){
             if(!this || source!=Session)return;
             friendNote=ex is System.InvalidOperationException?ex.Message:"Unable to update friends. Try Refresh.";

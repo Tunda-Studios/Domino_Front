@@ -9,20 +9,24 @@ public sealed partial class LocalDominoTable
     int inboxRequest, inboxPage;
     JArray inboxGames;
 
+    bool InboxCurrent(DominoSession source,int req) =>
+        this && inboxOpen && source==Session && req==inboxRequest;
+
     async void OpenInbox()
     {
-        if (Session == null || loading || finishing) return;
+        if (Session == null || finishing || (inboxOpen && inboxLoading)) return;
         var source = Session;
         int req = ++inboxRequest;
         inboxOpen = true;
         inboxLoading = true;
         inboxFailed = false;
         inboxPage = 0;
+        inboxGames = null;
         Draw();
         try
         {
             var list = await source.Inbox();
-            if (!this || req != inboxRequest || source != Session) return;
+            if (!InboxCurrent(source,req)) return;
             var active = new JArray();
             foreach (var g in list)
             {
@@ -34,11 +38,11 @@ public sealed partial class LocalDominoTable
         }
         catch (Exception)
         {
-            if (this && req == inboxRequest) inboxFailed = true;
+            if (InboxCurrent(source,req)) inboxFailed = true;
         }
         finally
         {
-            if (this && req == inboxRequest)
+            if (InboxCurrent(source,req))
             {
                 inboxLoading = false;
                 Draw();
@@ -48,8 +52,32 @@ public sealed partial class LocalDominoTable
 
     void CloseInbox()
     {
-        inboxOpen = false;
+        inboxOpen = inboxLoading = false;
         inboxRequest++;
+        Draw();
+    }
+
+    async void OpenInboxRoom(string id)
+    {
+        var source=Session;
+        if(!inboxOpen || inboxLoading || source==null)return;
+        if(source.Queued && id!=source.Id){Notify("Stop Queue before opening another table.");return;}
+        int req=++inboxRequest;
+        if(source.Busy){
+            inboxLoading=true;
+            Draw();
+            while(InboxCurrent(source,req) && source.Busy)await System.Threading.Tasks.Task.Yield();
+            if(!InboxCurrent(source,req))return;
+        }
+        browsingLobby=inboxLoading=inboxOpen=home=rooms=false;
+        if(!source.Queued){
+            // Never show the previous match or its controls while the new room loads.
+            Game=null;
+            selected=null;
+            waiting=expired=false;
+            error=null;
+            source.OpenRoom(id);
+        }
         Draw();
     }
 
@@ -143,17 +171,7 @@ public sealed partial class LocalDominoTable
             var sub = Label(detail, -12, y - 18, 420, 19, Mint);
             sub.alignment = TextAlignmentOptions.MidlineLeft;
 
-            HomeButton(id == Session.Id ? "Current" : "Open", 304, y, 152, myTurn ? Gold : Mint, Dark, () =>
-            {
-                if(Session.Busy)return;
-                if(Session.Queued && id!=Session.Id){Notify("Stop Queue before opening another table.");return;}
-                browsingLobby = false;
-                inboxOpen = false;
-                home = false;
-                rooms = false;
-                if(!Session.Queued)Session.OpenRoom(id);
-                Draw();
-            });
+            HomeButton(id == Session.Id ? "Current" : "Open", 304, y, 152, myTurn ? Gold : Mint, Dark, () => OpenInboxRoom(id));
         }
 
         if (totalPages > 1)
