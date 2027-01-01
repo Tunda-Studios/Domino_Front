@@ -9,12 +9,22 @@ public sealed partial class LocalDominoTable
     TMP_InputField passwordInput, confirmPasswordInput;
     TextMeshProUGUI passwordToggleLabel, confirmToggleLabel;
 
+    static void SetPasswordDisplay(TMP_InputField field,bool reveal)
+    {
+        if(!field)return;
+        // Only change TMP's display. Validation and submission use the original field.text.
+        field.asteriskChar='*';
+        field.contentType=reveal ? TMP_InputField.ContentType.Standard : TMP_InputField.ContentType.Password;
+        field.pointSize=reveal ? 27 : 40;
+        field.textComponent.fontStyle=reveal ? FontStyles.Normal : FontStyles.Bold;
+        field.ForceLabelUpdate();
+    }
+
     void TogglePasswordVisibility()
     {
         showPassword=!showPassword;
-        var mode=showPassword?TMP_InputField.ContentType.Standard:TMP_InputField.ContentType.Password;
-        if(passwordInput){ passwordInput.contentType=mode; passwordInput.ForceLabelUpdate(); }
-        if(confirmPasswordInput){ confirmPasswordInput.contentType=mode; confirmPasswordInput.ForceLabelUpdate(); }
+        SetPasswordDisplay(passwordInput,showPassword);
+        SetPasswordDisplay(confirmPasswordInput,showPassword);
         var text=showPassword?"Hide":"Show";
         if(passwordToggleLabel) passwordToggleLabel.text=text;
         if(confirmToggleLabel) confirmToggleLabel.text=text;
@@ -40,6 +50,8 @@ public sealed partial class LocalDominoTable
         text.alignment=TextAlignmentOptions.MidlineLeft;
         text.richText=false;
         text.textWrappingMode=TextWrappingModes.NoWrap;
+        // TMP wires caret, viewport mask and text callbacks during OnEnable.
+        box.gameObject.SetActive(false);
         var field=box.gameObject.AddComponent<TMP_InputField>();
         field.targetGraphic=box;
         field.textViewport=viewport;
@@ -48,13 +60,25 @@ public sealed partial class LocalDominoTable
         field.richText=false;
         field.shouldHideMobileInput=true;
         field.characterLimit=secret?72:254;
-        if(secret) field.contentType=showPassword?TMP_InputField.ContentType.Standard:TMP_InputField.ContentType.Password;
+        bool reveal=secret && onToggleLabel!=null && showPassword;
+        if(secret)SetPasswordDisplay(field,reveal);
         else if(contentType!=TMP_InputField.ContentType.Standard) field.contentType=contentType;
         field.text=initial;
+        box.gameObject.SetActive(true);
         if(secret){
-            Click(Box(title+" toggle",252,y,92,48,new Color32(18,65,67,255)),TogglePasswordVisibility);
-            var toggle=Label(showPassword?"Hide":"Show",252,y,86,20,Gold,true);
-            onToggleLabel?.Invoke(toggle);
+            var button=Box(title+" toggle",252,y,92,48,new Color32(18,65,67,255));
+            var toggle=Label(reveal?"Hide":"Show",252,y,86,20,Gold,true);
+            if(onToggleLabel!=null){
+                onToggleLabel(toggle);
+                Click(button,TogglePasswordVisibility);
+            }else{
+                // Account deletion has its own field, independent of the login form.
+                Click(button,()=>{
+                    reveal=!reveal;
+                    SetPasswordDisplay(field,reveal);
+                    toggle.text=reveal?"Hide":"Show";
+                });
+            }
         }
         return field;
     }
